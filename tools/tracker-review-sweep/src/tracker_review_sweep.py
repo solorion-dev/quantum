@@ -21,6 +21,17 @@ What counts as STALE:
   ``--days N``), AND
 * the record carries no linked PR/issue (see link fields below).
 
+v2 (2026-11-28, TRK-0814) adds a stale-``blocked`` sibling sweep via
+``--status``: ``in_review`` (default — v1 behaviour unchanged),
+``blocked``, or ``all``.  A blocked record is STALE when its age is
+strictly greater than the threshold; links do not exempt it (a blocked
+record is not waiting on a decision, it is waiting on a blocker).
+Each stale blocked record is classified by whether a blocker is
+NAMED in its title/body — a heuristic phrase/reference scan (see
+``find_blocker``), not a structured field.  A stale blocked record
+with no blocker named is the worst class: nobody can act on it, and
+the human output flags it ``NO BLOCKER NAMED``.
+
 An in-review record WITH a link, or younger than the threshold, is
 not flagged.  An in-review record with NO parseable timestamp is an
 INCOMPLETE finding for that record: it is never silently passed and
@@ -61,11 +72,25 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 REVIEW_STATUSES = {"in-review", "review"}
+BLOCKED_STATUSES = {"blocked"}
+
+# Blocker-named heuristic for stale blocked records: phrases searched
+# (case-insensitively) over title + body, plus reference shapes
+# searched over the body only.  This is a heuristic over prose, NOT a
+# structured field — a record can name a blocker in words this scan
+# misses, and a phrase can appear without naming a real blocker.
+BLOCKER_PHRASES = ("blocked by", "blocker:", "waiting on",
+                   "waiting for", "depends on", "dependency:",
+                   "needs ", "awaiting")
+BLOCKER_REF_RE = re.compile(
+    r"\bTRK-\d+\b|\bPR\s*#\d+|\bissue\s*#?\d+\b|#\d+",
+    re.IGNORECASE)
 LINK_SCALAR_FIELDS = ("github_pr", "github_issue", "pr_url", "issue_url",
                       "external_ref")
 LIST_KEYS = ("items", "records", "results")
@@ -96,6 +121,59 @@ def is_review_status(status) -> bool:
         return False
     normalized = status.strip().lower().replace("_", "-").replace(" ", "-")
     return normalized in REVIEW_STATUSES
+
+
+def _normalized_status(status) -> str | None:
+    if not isinstance(status, str):
+        return None
+    return status.strip().lower().replace("_", "-").replace(" ", "-")
+
+
+def is_blocked_status(status) -> bool:
+    return _normalized_status(status) in BLOCKED_STATUSES
+
+
+def status_class(status, mode: str) -> str | None:
+    """Return 'in_review' / 'blocked' when the record is selected by
+    the --status mode, else None."""
+    if mode in ("in_review", "all") and is_review_status(status):
+        return "in_review"
+    if mode in ("blocked", "all") and is_blocked_status(status):
+        return "blocked"
+    return None
+
+
+def _snippet(text: str, start: int, end: int) -> str:
+    lo = max(0, start - 30)
+    hi = min(len(text), end + 30)
+    out = " ".join(text[lo:hi].split())
+    if lo > 0:
+        out = "…" + out
+    if hi < len(text):
+        out += "…"
+    return out[:90]
+
+
+def find_blocker(record: dict):
+    """Heuristic: does title/body name a blocker?
+
+    Returns (named: bool, snippet: str | None).  Phrase patterns are
+    searched over title + body; TRK-#### / PR # / issue references
+    are searched over the body only.
+    """
+    title = record.get("title") if isinstance(record.get("title"), str) else ""
+    body = record.get("body") if isinstance(record.get("body"), str) else ""
+    text = title + "\n" + body
+    lowered = text.lower()
+    for phrase in BLOCKER_PHRASES:
+        idx = lowered.find(phrase)
+        if idx >= 0:
+            return True, _snippet(text, idx, idx + len(phrase))
+    m = BLOCKER_REF_RE.search(body)
+    if m:
+        base = len(title) + 1
+        return True, _snippet(text, base + m.start(), base + m.end())
+    return False, None
 
 
 def has_link(record: dict) -> bool:
@@ -155,10 +233,13 @@ def load_snapshot(path: Path) -> list[dict]:
     return records
 
 
-def audit(records: list[dict], now: datetime, threshold_days: float):
+def audit(records: list[dict], now: datetime, threshold_days: float,
+          mode: str = "in_review"):
     """Return (stale, incomplete, errors).
 
-    stale: list of dicts {id, title, age_days, stamp_field, stamp}
+    stale: list of dicts {id, title, age_days, stamp_field, stamp,
+    status_class} — blocked findings additionally carry
+    blocker_named / blocker_snippet.
     incomplete: list of strings (per-record findings)
     errors: list of strings (snapshot-level problems)
     """
@@ -182,7 +263,8 @@ def audit(records: list[dict], now: datetime, threshold_days: float):
         return stale, incomplete, errors
 
     for record in records:
-        if not is_review_status(record.get("status")):
+        cls = status_class(record.get("status"), mode)
+        if cls is None:
             continue
         rid = record["id"]
         title = record.get("title") if isinstance(record.get("title"), str) else ""
@@ -192,22 +274,29 @@ def audit(records: list[dict], now: datetime, threshold_days: float):
             stamp = parse_timestamp(record.get("created_at"))
             stamp_field = "created_at"
         if stamp is None:
+            label = "in-review" if cls == "in_review" else "blocked"
             incomplete.append(
-                f"{rid}: in-review but no parseable timestamp "
+                f"{rid}: {label} but no parseable timestamp "
                 f"(updated_at/created_at) — age cannot be determined"
             )
             continue
-        if has_link(record):
+        if cls == "in_review" and has_link(record):
             continue
         age_days = (now - stamp).total_seconds() / 86400.0
         if age_days > threshold_days:
-            stale.append({
+            entry = {
                 "id": rid,
                 "title": title,
                 "age_days": round(age_days, 1),
                 "stamp_field": stamp_field,
                 "stamp": record.get(stamp_field),
-            })
+                "status_class": cls,
+            }
+            if cls == "blocked":
+                named, snippet = find_blocker(record)
+                entry["blocker_named"] = named
+                entry["blocker_snippet"] = snippet
+            stale.append(entry)
     stale.sort(key=lambda s: (-s["age_days"], s["id"]))
     return stale, incomplete, errors
 
@@ -223,6 +312,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--now", default=None,
                         help="ISO 8601 'now' override (deterministic runs/tests)")
     parser.add_argument("--json", action="store_true", help="Emit JSON")
+    parser.add_argument("--status", default="in_review",
+                        choices=("in_review", "blocked", "all"),
+                        help="Which status class to sweep: in_review "
+                             "(default, v1 behaviour), blocked, or all")
     args = parser.parse_args(argv)
 
     if args.days < 0:
@@ -244,12 +337,15 @@ def main(argv: list[str] | None = None) -> int:
     stale: list[dict] = []
     incomplete: list[str] = []
     in_review = 0
+    blocked = 0
     if not errors:
         if not records:
             errors.append(f"{args.snapshot}: empty snapshot (zero records)")
         else:
             in_review = sum(1 for r in records if is_review_status(r.get("status")))
-            stale, incomplete, audit_errors = audit(records, now, args.days)
+            blocked = sum(1 for r in records if is_blocked_status(r.get("status")))
+            stale, incomplete, audit_errors = audit(
+                records, now, args.days, args.status)
             errors.extend(audit_errors)
 
     if errors or incomplete:
@@ -265,11 +361,14 @@ def main(argv: list[str] | None = None) -> int:
         "stale": len(stale),
         "incomplete": len(incomplete),
     }
+    if args.status != "in_review":
+        counts["blocked"] = blocked
     if args.json:
         payload = {
             "verdict": verdict,
             "counts": counts,
             "threshold_days": args.days,
+            "status_filter": args.status,
             "now": now.isoformat(),
             "stale": stale,
             "incomplete": incomplete,
@@ -278,14 +377,28 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(payload, indent=2, sort_keys=True))
     else:
         print(verdict)
-        print(
-            "records {records}, in_review {in_review}, stale {stale}, "
-            "incomplete {incomplete} (threshold {threshold} days)".format(
-                threshold=args.days, **counts)
-        )
+        if args.status == "in_review":
+            print(
+                "records {records}, in_review {in_review}, stale {stale}, "
+                "incomplete {incomplete} (threshold {threshold} days)".format(
+                    threshold=args.days, **counts)
+            )
+        else:
+            print(
+                "records {records}, in_review {in_review}, "
+                "blocked {blocked}, stale {stale}, "
+                "incomplete {incomplete} (threshold {threshold} days)".format(
+                    threshold=args.days, **counts)
+            )
         for entry in stale:
-            print(f"STALE: {entry['id']} — {entry['age_days']} days — "
-                  f"{entry['title']}")
+            line = (f"STALE: {entry['id']} — {entry['age_days']} days — "
+                    f"{entry['title']}")
+            if entry.get("status_class") == "blocked":
+                if entry.get("blocker_named"):
+                    line += f" — blocker named: {entry.get('blocker_snippet')}"
+                else:
+                    line += " — NO BLOCKER NAMED"
+            print(line)
         for finding in incomplete:
             print(f"INCOMPLETE: {finding}")
         for err in errors:

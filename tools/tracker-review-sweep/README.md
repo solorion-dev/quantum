@@ -117,7 +117,7 @@ python3 src/tracker_review_sweep.py examples/stale.json \
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests -v   # 26 tests
+python3 -m unittest discover -s tests -v   # 36 tests (26 v1 + 10 v2)
 ```
 
 The suite drives the real CLI in subprocesses: stale/young/exactly-at-
@@ -128,3 +128,51 @@ malformed / empty / wrong-shape / duplicate-id snapshots, usage
 errors carrying no verdict line, wrapped snapshot shapes, the real
 bridge shape, `--now` determinism, `--json` shape, the read-only
 guarantee, and the shipped examples.
+
+## v2 — stale `blocked` sweep (2026-11-28, TRK-0814)
+
+`--status` selects which status class the sweep audits:
+
+```bash
+python3 src/tracker_review_sweep.py snapshot.json                  # in_review (default — v1 behaviour, unchanged)
+python3 src/tracker_review_sweep.py --status blocked snapshot.json
+python3 src/tracker_review_sweep.py --status all snapshot.json
+```
+
+- `in_review` (default): exactly the v1 rules above — stale means
+  old, unlinked, awaiting a decision.
+- `blocked`: a blocked record is STALE when its age (`updated_at`,
+  falling back to `created_at`) is strictly greater than `--days`.
+  Links do **not** exempt a blocked record — it is not waiting on a
+  decision, it is waiting on a blocker. A blocked record with no
+  parseable timestamp is a per-record INCOMPLETE finding, same as v1.
+- `all`: both classes in one run; each finding carries its
+  `status_class`.
+
+### The blocker-named heuristic
+
+Each stale blocked record is classified by whether a blocker is
+NAMED. This is a **heuristic over the record's `title` + `body`
+prose — not a structured field**: phrases searched (case-insensitive,
+title + body) are `blocked by`, `blocker:`, `waiting on`,
+`waiting for`, `depends on`, `dependency:`, `needs `, and
+`awaiting`; reference shapes searched in the body only are
+`TRK-####`, `PR #N`, and issue references (`#N` / `issue N`). A
+record can name a blocker in words this scan misses, and a phrase
+can appear without naming a real blocker — treat the flag as a
+triage signal, not ground truth.
+
+Findings report `blocker_named: true/false` and, when found, a short
+`blocker_snippet` around the match. A stale blocked record with **no
+blocker named is the worst class** — nobody can act on it — and the
+human output flags it with a `NO BLOCKER NAMED` suffix. JSON output
+is additive over v1: stale findings gain `status_class` (and
+`blocker_named` / `blocker_snippet` for blocked findings), counts
+gain `blocked` in blocked/all modes, and the payload gains
+`status_filter`.
+
+```bash
+# one stale-named, one stale-unnamed, one fresh blocked record -> STALE, exit 1
+python3 src/tracker_review_sweep.py examples/blocked.json \
+  --status blocked --now 2026-11-27T12:00:00+00:00
+```

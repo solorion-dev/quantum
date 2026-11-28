@@ -263,5 +263,113 @@ class TestShapesAndDeterminism(SweepCase):
         self.assertIn("TRK-0901", proc.stdout)
 
 
+
+class TestBlockedSweep(SweepCase):
+    # 27 — blocked stale WITH a blocker named in the body: STALE,
+    # blocker_named true, snippet carries the reference
+    def test_blocked_stale_blocker_named(self):
+        r = rec("TRK-0050", status="blocked",
+                body="Blocked by TRK-0049 — the hub fix must land first.")
+        s = self.snap([r])
+        proc, payload = self.run_json(s, "--status", "blocked")
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(payload["verdict"], "STALE")
+        entry = payload["stale"][0]
+        self.assertEqual(entry["status_class"], "blocked")
+        self.assertTrue(entry["blocker_named"])
+        self.assertIn("TRK-0049", entry["blocker_snippet"])
+
+    # 28 — blocked stale with NO blocker named: STALE, flagged
+    # NO BLOCKER NAMED in human output, blocker_named false in JSON
+    def test_blocked_stale_no_blocker_named(self):
+        r = rec("TRK-0051", status="blocked",
+                body="It stopped moving a while ago.")
+        s = self.snap([r])
+        proc = self.run_cli(s, "--status", "blocked")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("NO BLOCKER NAMED", proc.stdout)
+        proc2, payload = self.run_json(s, "--status", "blocked")
+        self.assertFalse(payload["stale"][0]["blocker_named"])
+        self.assertIsNone(payload["stale"][0]["blocker_snippet"])
+
+    # 29 — blocked stale named via a PR reference in the body
+    def test_blocked_named_via_pr_reference(self):
+        r = rec("TRK-0052", status="blocked",
+                body="Cannot proceed until PR #321 lands.")
+        s = self.snap([r])
+        proc, payload = self.run_json(s, "--status", "blocked")
+        self.assertEqual(proc.returncode, 1)
+        self.assertTrue(payload["stale"][0]["blocker_named"])
+
+    # 30 — fresh blocked record is CLEAN under --status blocked
+    def test_blocked_fresh_is_clean(self):
+        s = self.snap([rec("TRK-0053", status="blocked", updated=YOUNG)])
+        proc = self.run_cli(s, "--status", "blocked")
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn("CLEAN", proc.stdout)
+
+    # 31 — --status all sweeps both classes in one run
+    def test_status_all_mixes_classes(self):
+        s = self.snap([rec("TRK-0054"),
+                       rec("TRK-0055", status="blocked",
+                           body="Waiting on the vendor reply.")])
+        proc, payload = self.run_json(s, "--status", "all")
+        self.assertEqual(proc.returncode, 1)
+        classes = {e["id"]: e["status_class"] for e in payload["stale"]}
+        self.assertEqual(classes["TRK-0054"], "in_review")
+        self.assertEqual(classes["TRK-0055"], "blocked")
+        self.assertEqual(payload["counts"]["blocked"], 1)
+
+    # 32 — v1 compat: default mode ignores blocked records entirely
+    def test_default_mode_ignores_blocked(self):
+        s = self.snap([rec("TRK-0056", status="blocked",
+                           body="Blocked by TRK-0001.")])
+        proc, payload = self.run_json(s)
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(payload["verdict"], "CLEAN")
+        self.assertNotIn("blocked", payload["counts"])
+
+    # 33 — --status blocked ignores in-review records
+    def test_blocked_mode_ignores_in_review(self):
+        s = self.snap([rec("TRK-0057")])
+        self.assertEqual(self.run_cli(s, "--status", "blocked").returncode, 0)
+
+    # 34 — blocked with no parseable timestamp: INCOMPLETE finding
+    def test_blocked_no_timestamp_is_incomplete(self):
+        r = rec("TRK-0058", status="blocked", updated="", created="garbage")
+        s = self.snap([r])
+        proc, payload = self.run_json(s, "--status", "blocked")
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(payload["verdict"], "INCOMPLETE")
+        self.assertEqual(payload["counts"]["incomplete"], 1)
+        self.assertEqual(payload["counts"]["stale"], 0)
+
+    # 35 — invalid --status value: usage error, exit 2, no verdict line
+    def test_invalid_status_is_usage_error(self):
+        s = self.snap([rec("TRK-0059", status="blocked")])
+        proc = subprocess.run(
+            [sys.executable, str(SRC), str(s), "--now", NOW,
+             "--status", "bogus"],
+            capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, 2)
+        self.assertNotIn("CLEAN", proc.stdout)
+        self.assertNotIn("STALE", proc.stdout)
+        self.assertNotIn("INCOMPLETE", proc.stdout)
+
+    # 36 — shipped blocked example: STALE exit 1, both stale records
+    # classified, the unnamed one flagged
+    def test_shipped_blocked_example(self):
+        blocked = EXAMPLES / "blocked.json"
+        self.assertTrue(blocked.exists())
+        proc, payload = self.run_json(blocked, "--status", "blocked")
+        self.assertEqual(proc.returncode, 1)
+        by_id = {e["id"]: e for e in payload["stale"]}
+        self.assertEqual(set(by_id), {"TRK-0911", "TRK-0912"})
+        self.assertTrue(by_id["TRK-0911"]["blocker_named"])
+        self.assertFalse(by_id["TRK-0912"]["blocker_named"])
+        human = self.run_cli(blocked, "--status", "blocked")
+        self.assertIn("NO BLOCKER NAMED", human.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

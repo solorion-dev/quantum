@@ -1,0 +1,5 @@
+{"ok": true, "items": [
+  {"id": "TRK-0911", "kind": "task", "status": "blocked", "title": "Deploy blocked on the hub fix", "body": "Blocked by TRK-0800 — waiting on the hub catalogue fix before this can ship.", "external_ref": "", "created_at": "2026-09-20T12:00:00+00:00", "updated_at": "2026-10-01T12:00:00+00:00"},
+  {"id": "TRK-0912", "kind": "task", "status": "blocked", "title": "Stuck import job", "body": "It stopped moving a while ago and nobody has picked it up since.", "external_ref": "", "created_at": "2026-09-15T12:00:00+00:00", "updated_at": "2026-10-05T12:00:00+00:00"},
+  {"id": "TRK-0913", "kind": "task", "status": "blocked", "title": "Freshly blocked on a review", "body": "Waiting for a review that was requested yesterday.", "external_ref": "", "created_at": "2026-11-25T12:00:00+00:00", "updated_at": "2026-11-25T12:00:00+00:00"}
+]}
