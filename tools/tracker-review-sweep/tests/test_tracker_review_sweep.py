@@ -373,3 +373,127 @@ class TestBlockedSweep(SweepCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestEnrichment(SweepCase):
+    def details(self, data, name="details.json"):
+        return self.write(name, json.dumps(data))
+
+    def run_details(self, snapshot, *detail_paths, extra=()):
+        args = []
+        for d in detail_paths:
+            args += ["--details", str(d)]
+        return self.run_cli(snapshot, *(args + list(extra)))
+
+    def run_details_json(self, snapshot, *detail_paths, extra=()):
+        args = []
+        for d in detail_paths:
+            args += ["--details", str(d)]
+        proc = self.run_cli(snapshot, "--json", *(args + list(extra)))
+        return proc, json.loads(proc.stdout)
+
+    # 37 — enrichment rescues a stale-looking record whose detail carries links
+    def test_enrichment_rescues_via_links(self):
+        s = self.snap([rec("TRK-0060")])
+        self.assertEqual(self.run_cli(s).returncode, 1)
+        d = self.details({"id": "TRK-0060", "links": [{"kind": "pr", "url": "x"}]})
+        proc, payload = self.run_details_json(s, d)
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(payload["verdict"], "CLEAN")
+        self.assertEqual(payload["enrichment"], {"details_records": 1, "matched": 1, "enriched": 1, "unmatched": 0})
+        human = self.run_details(s, d)
+        self.assertIn("enrichment:", human.stdout)
+
+    # 38 — detail via bridge wrapper {"ok": true, "item": {...}}
+    def test_enrichment_wrapper_item(self):
+        s = self.snap([rec("TRK-0061")])
+        d = self.details({"ok": True, "item": {"id": "TRK-0061", "links": ["https://example/pr/1"]}})
+        self.assertEqual(self.run_details(s, d).returncode, 0)
+
+    # 39 — detail via directory of *.json files
+    def test_enrichment_via_directory(self):
+        s = self.snap([rec("TRK-0062"), rec("TRK-0063")])
+        ddir = self.dir / "detailsdir"; ddir.mkdir()
+        (ddir / "a.json").write_text(json.dumps({"id": "TRK-0062", "links": ["x"]}), encoding="utf-8")
+        (ddir / "b.json").write_text(json.dumps({"id": "TRK-0063", "external_ref": "PR #9"}), encoding="utf-8")
+        proc, payload = self.run_details_json(s, ddir)
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(payload["enrichment"]["details_records"], 2)
+        self.assertEqual(payload["enrichment"]["enriched"], 2)
+
+    # 40 — unmatched detail id counted, not fatal
+    def test_unmatched_detail_counted_not_fatal(self):
+        s = self.snap([rec("TRK-0064", updated=YOUNG)])
+        d = self.details([{"id": "TRK-9999", "links": ["x"]}])
+        proc, payload = self.run_details_json(s, d)
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(payload["enrichment"]["unmatched"], 1)
+        self.assertEqual(payload["enrichment"]["matched"], 0)
+
+    # 41 — duplicate detail id across sources -> INCOMPLETE
+    def test_duplicate_detail_id_incomplete(self):
+        s = self.snap([rec("TRK-0065")])
+        d1 = self.details({"id": "TRK-0065", "links": ["x"]}, name="d1.json")
+        d2 = self.details({"id": "TRK-0065", "links": ["y"]}, name="d2.json")
+        proc, payload = self.run_details_json(s, d1, d2)
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(payload["verdict"], "INCOMPLETE")
+
+    # 42 — unparseable details file -> INCOMPLETE
+    def test_unparseable_details_incomplete(self):
+        s = self.snap([rec("TRK-0066")])
+        d = self.write("bad-details.json", "{not json")
+        proc = self.run_details(s, d)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("INCOMPLETE", proc.stdout)
+
+    # 43 — detail record without id -> INCOMPLETE
+    def test_detail_without_id_incomplete(self):
+        s = self.snap([rec("TRK-0067")])
+        d = self.details({"links": ["x"]})
+        proc, payload = self.run_details_json(s, d)
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(payload["verdict"], "INCOMPLETE")
+
+    # 44 — blocked mode unaffected by enrichment
+    def test_blocked_unaffected_by_enrichment(self):
+        s = self.snap([rec("TRK-0068", status="blocked", body="It stopped moving.")])
+        d = self.details({"id": "TRK-0068", "links": ["x"], "external_ref": "PR #1"})
+        proc, payload = self.run_details_json(s, d, extra=("--status", "blocked"))
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(payload["verdict"], "STALE")
+        self.assertEqual(payload["stale"][0]["id"], "TRK-0068")
+
+    # 45 — external_ref supplied only by detail counts as a link
+    def test_enrichment_external_ref_only(self):
+        s = self.snap([rec("TRK-0069")])
+        d = self.details({"id": "TRK-0069", "external_ref": "https://github.com/solorion-dev/quantum/pull/1"})
+        self.assertEqual(self.run_details(s, d).returncode, 0)
+
+    # 46 — missing details path -> INCOMPLETE
+    def test_missing_details_path_incomplete(self):
+        s = self.snap([rec("TRK-0070")])
+        proc = self.run_details(s, self.dir / "nope-details.json")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("INCOMPLETE", proc.stdout)
+
+    # 47 — multiple shapes/sources: wrapper record key + items-list object, two --details
+    def test_enrichment_multiple_shapes_and_sources(self):
+        s = self.snap([rec("TRK-0071"), rec("TRK-0072")])
+        d1 = self.details({"ok": True, "record": {"id": "TRK-0071", "github_pr": "https://example/pr/2"}}, name="d1.json")
+        d2 = self.details({"items": [{"id": "TRK-0072", "links": ["x"]}]}, name="d2.json")
+        proc, payload = self.run_details_json(s, d1, d2)
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(payload["enrichment"]["details_records"], 2)
+        self.assertEqual(payload["enrichment"]["enriched"], 2)
+
+    # 48 — shipped enriched examples: STALE without details, CLEAN with
+    def test_shipped_enriched_examples(self):
+        snap = EXAMPLES / "enriched.json"
+        det = EXAMPLES / "enriched-details.json"
+        self.assertTrue(snap.exists()); self.assertTrue(det.exists())
+        self.assertEqual(self.run_cli(snap).returncode, 1)
+        proc, payload = self.run_details_json(snap, det)
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(payload["verdict"], "CLEAN")
+        self.assertEqual(payload["enrichment"]["enriched"], 1)
