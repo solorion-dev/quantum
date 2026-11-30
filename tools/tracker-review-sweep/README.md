@@ -117,7 +117,7 @@ python3 src/tracker_review_sweep.py examples/stale.json \
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests -v   # 36 tests (26 v1 + 10 v2)
+python3 -m unittest discover -s tests -v   # 48 tests (26 v1 + 10 v2 + 12 v3)
 ```
 
 The suite drives the real CLI in subprocesses: stale/young/exactly-at-
@@ -176,3 +176,80 @@ gain `blocked` in blocked/all modes, and the payload gains
 python3 src/tracker_review_sweep.py examples/blocked.json \
   --status blocked --now 2026-11-27T12:00:00+00:00
 ```
+
+## v3 — links enrichment via `--details` (2026-11-30, TRK-0826)
+
+`quantum_tracker_list` snapshots carry `external_ref` but no `links`
+field, so a record linked only via the get-shape `links` (from
+`quantum_tracker_get`) read as unlinked and was over-flagged STALE.
+v3 fixes that without any network calls: the operator enriches the
+snapshot with get-output before the audit.
+
+### Producing details (operator step)
+
+```bash
+# for each in-review id the unenriched sweep flags (or a sample of them):
+python3 ~/workspace/custom-connectors/custom.legacy-tritium-mcp/bin/mcp.py \
+  call quantum_tracker_get '{"agent":"cooper","id":"TRK-0123"}' \
+  > details/TRK-0123.json
+# then:
+python3 src/tracker_review_sweep.py snapshot.json --details details/
+python3 src/tracker_review_sweep.py snapshot.json \
+  --details details/TRK-0123.json --details more-details.json
+```
+
+`--details PATH` is repeatable; PATH is a file or a directory (every
+`*.json` in it, sorted). Each source may be: (1) a bare record object
+with `id` + link fields; (2) a bridge wrapper `{"ok": true,
+"item": {...}}` or `{"ok": true, "record": {...}}` (the real
+`quantum_tracker_get` shape — the record plus its `links` /
+`memories` / `relations` / `events`); (3) a JSON list of such
+objects/wrappers; or (4) an object with an `items` / `records` /
+`results` list.
+
+### Merge semantics
+
+Link-bearing fields — `links`, `external_ref`, `github_pr`,
+`github_issue`, `pr_url`, `issue_url` — are merged from the detail
+record into the snapshot record with the same `id`: union, and never
+overwriting a non-empty snapshot value with an empty detail value.
+Enrichment affects only the in-review link test; **blocked verdicts
+are unchanged** (links never exempt a blocked record).
+
+### Reporting
+
+Human output gains an `enrichment:` line and `--json` gains an
+additive top-level `enrichment` object, present only when `--details`
+is used:
+
+```json
+"enrichment": {"details_records": 3, "matched": 2, "enriched": 1, "unmatched": 1}
+```
+
+`details_records` = detail records supplied, `matched` = detail ids
+found in the snapshot, `enriched` = snapshot records that gained a
+link field, `unmatched` = detail ids with no snapshot record
+(operators may supply a superset — counted, **not** an error).
+
+### Failure discipline (unchanged exit discipline)
+
+A details path that is missing, a details file that is unparseable
+JSON, a detail record with no usable `id`, or the same detail id
+supplied twice (across all `--details` sources) is **INCOMPLETE,
+exit 2** — no CLEAN/STALE verdict. Usage errors still exit 2 with no
+verdict line. When `--details` is absent, v1/v2 behaviour and output
+are unchanged.
+
+### Worked example
+
+```bash
+# TRK-0921 looks stale in the list snapshot alone -> STALE, exit 1
+python3 src/tracker_review_sweep.py examples/enriched.json \
+  --now 2026-11-27T12:00:00+00:00
+# its get-output carries links -> rescued -> CLEAN, exit 0
+python3 src/tracker_review_sweep.py examples/enriched.json \
+  --details examples/enriched-details.json \
+  --now 2026-11-27T12:00:00+00:00
+```
+
+Tests: 48 (26 v1 + 10 v2 + 12 v3).
