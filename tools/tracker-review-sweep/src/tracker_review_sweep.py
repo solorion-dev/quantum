@@ -32,6 +32,23 @@ NAMED in its title/body — a heuristic phrase/reference scan (see
 with no blocker named is the worst class: nobody can act on it, and
 the human output flags it ``NO BLOCKER NAMED``.
 
+v3 (2026-11-30, TRK-0826) adds links enrichment via ``--details``:
+``quantum_tracker_list`` snapshots carry ``external_ref`` but no
+``links`` field, so a record linked only via the get-shape ``links``
+reads as unlinked and is over-flagged STALE.  The operator may pass
+one or more ``--details PATH`` sources (files or directories of
+``*.json``) holding operator-produced ``quantum_tracker_get`` output;
+link-bearing fields (``links``, ``external_ref``, ``github_pr``,
+``github_issue``, ``pr_url``, ``issue_url``) are merged — union,
+never overwriting a non-empty snapshot value with an empty detail
+value — into the snapshot record with the same ``id`` before the
+audit.  Enrichment affects only the in-review link test; blocked
+verdicts are unchanged.  A missing details path, unparseable details
+JSON, a detail record with no usable ``id``, or the same detail id
+supplied twice is INCOMPLETE (exit 2).  Detail ids matching no
+snapshot record are counted as unmatched, not an error.  When
+``--details`` is absent, v1/v2 behaviour is unchanged.
+
 An in-review record WITH a link, or younger than the threshold, is
 not flagged.  An in-review record with NO parseable timestamp is an
 INCOMPLETE finding for that record: it is never silently passed and
@@ -94,6 +111,8 @@ BLOCKER_REF_RE = re.compile(
 LINK_SCALAR_FIELDS = ("github_pr", "github_issue", "pr_url", "issue_url",
                       "external_ref")
 LIST_KEYS = ("items", "records", "results")
+ENRICH_SCALAR_FIELDS = LINK_SCALAR_FIELDS
+DETAIL_WRAPPER_KEYS = ("item", "record")
 
 
 class SnapshotError(Exception):
@@ -196,6 +215,135 @@ def has_link(record: dict) -> bool:
         return any(bool(entry) for entry in links)
     return False
 
+
+
+def _is_nonempty(value) -> bool:
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, (list, tuple, dict)):
+        return len(value) > 0 and (not isinstance(value, (list, tuple)) or any(bool(e) for e in value))
+    return bool(value)
+
+def _unwrap_detail(obj):
+    """Yield detail record dicts from one parsed JSON value."""
+    if isinstance(obj, list):
+        for entry in obj:
+            yield from _unwrap_detail(entry)
+        return
+    if isinstance(obj, dict):
+        for key in LIST_KEYS:
+            if isinstance(obj.get(key), list):
+                for entry in obj[key]:
+                    yield from _unwrap_detail(entry)
+                return
+        for key in DETAIL_WRAPPER_KEYS:
+            if isinstance(obj.get(key), dict):
+                yield from _unwrap_detail(obj[key])
+                return
+        yield obj
+        return
+    yield obj
+
+def load_details(paths):
+    """Load --details sources. Returns (by_id, stats, errors).
+
+    stats: {details_records, matched, enriched, unmatched} — matched/
+    enriched/unmatched filled in by enrich_records; here details_records
+    is set and the rest default 0.
+    """
+    by_id: dict = {}
+    errors: list[str] = []
+    total = 0
+    for raw_path in paths:
+        path = Path(raw_path)
+        if not path.exists():
+            errors.append(f"{path}: details path missing")
+            continue
+        files: list[Path] = []
+        if path.is_dir():
+            files = sorted(path.glob("*.json"))
+        elif path.is_file():
+            files = [path]
+        else:
+            errors.append(f"{path}: details path is not a file or directory")
+            continue
+        for f in files:
+            try:
+                text = f.read_bytes().decode("utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                errors.append(f"{f}: unreadable details ({exc})")
+                continue
+            try:
+                data = json.loads(text)
+            except json.JSONDecodeError as exc:
+                errors.append(f"{f}: unparseable JSON ({exc})")
+                continue
+            for cand in _unwrap_detail(data):
+                total += 1
+                if not isinstance(cand, dict):
+                    errors.append(f"{f}: detail record without a usable id: {cand!r:.120}")
+                    continue
+                rid = cand.get("id")
+                if not isinstance(rid, str) or not rid.strip():
+                    errors.append(f"{f}: detail record without a usable id: {cand!r:.120}")
+                    continue
+                if rid in by_id:
+                    errors.append(f"duplicate detail id: {rid}")
+                    continue
+                by_id[rid] = cand
+    stats = {"details_records": total, "matched": 0, "enriched": 0, "unmatched": 0}
+    return by_id, stats, errors
+
+def enrich_records(records, by_id, stats):
+    """Merge link fields from by_id into records (copies). Updates stats."""
+    import copy as _copy
+    out = []
+    snapshot_ids = set()
+    enriched_ids = set()
+    matched = 0
+    for record in records:
+        rid = record.get("id") if isinstance(record, dict) else None
+        if isinstance(rid, str):
+            snapshot_ids.add(rid)
+        new = _copy.deepcopy(record)
+        if isinstance(rid, str) and rid in by_id:
+            matched += 1
+            detail = by_id[rid]
+            changed = False
+            for field in ENRICH_SCALAR_FIELDS:
+                if not _is_nonempty(new.get(field)) and _is_nonempty(detail.get(field)):
+                    new[field] = _copy.deepcopy(detail.get(field))
+                    changed = True
+            # links: union
+            snap_links = new.get("links")
+            det_links = detail.get("links")
+            if _is_nonempty(det_links):
+                if not _is_nonempty(snap_links):
+                    new["links"] = _copy.deepcopy(det_links)
+                    changed = True
+                elif isinstance(snap_links, list) and isinstance(det_links, list):
+                    seen = {json.dumps(e, sort_keys=True, default=str) for e in snap_links}
+                    added = [e for e in det_links if json.dumps(e, sort_keys=True, default=str) not in seen]
+                    if added:
+                        new["links"] = snap_links + _copy.deepcopy(added)
+                        changed = True
+                elif isinstance(snap_links, list) and not isinstance(det_links, list):
+                    marker = json.dumps(det_links, sort_keys=True, default=str)
+                    existing = {json.dumps(e, sort_keys=True, default=str) for e in snap_links}
+                    if marker not in existing:
+                        new["links"] = snap_links + [_copy.deepcopy(det_links)]
+                        changed = True
+                # if snapshot links is a non-empty str/dict, it already counts as linked; leave it
+            if changed:
+                enriched_ids.add(rid)
+        out.append(new)
+    stats["matched"] = matched
+    stats["enriched"] = len(enriched_ids)
+    # unmatched counts supplied detail ids with no snapshot record
+    stats["unmatched"] = len([k for k in by_id if k not in snapshot_ids])
+    return out
 
 def load_snapshot(path: Path) -> list[dict]:
     try:
@@ -312,6 +460,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--now", default=None,
                         help="ISO 8601 'now' override (deterministic runs/tests)")
     parser.add_argument("--json", action="store_true", help="Emit JSON")
+    parser.add_argument("--details", action="append", default=None, metavar="PATH",
+                        help="Operator-produced quantum_tracker_get output "
+                             "(file or directory of *.json); repeatable. "
+                             "Enriches snapshot records with link fields "
+                             "from the detail record with the same id (v3)")
     parser.add_argument("--status", default="in_review",
                         choices=("in_review", "blocked", "all"),
                         help="Which status class to sweep: in_review "
@@ -338,6 +491,12 @@ def main(argv: list[str] | None = None) -> int:
     incomplete: list[str] = []
     in_review = 0
     blocked = 0
+    enrichment = None
+    if getattr(args, "details", None):
+        by_id, enrichment, detail_errors = load_details(args.details)
+        errors.extend(detail_errors)
+        if not detail_errors and records:
+            records = enrich_records(records, by_id, enrichment)
     if not errors:
         if not records:
             errors.append(f"{args.snapshot}: empty snapshot (zero records)")
@@ -374,6 +533,8 @@ def main(argv: list[str] | None = None) -> int:
             "incomplete": incomplete,
             "errors": errors,
         }
+        if enrichment is not None:
+            payload["enrichment"] = enrichment
         print(json.dumps(payload, indent=2, sort_keys=True))
     else:
         print(verdict)
@@ -389,6 +550,11 @@ def main(argv: list[str] | None = None) -> int:
                 "blocked {blocked}, stale {stale}, "
                 "incomplete {incomplete} (threshold {threshold} days)".format(
                     threshold=args.days, **counts)
+            )
+        if enrichment is not None:
+            print(
+                "enrichment: details {details_records}, matched {matched}, "
+                "enriched {enriched}, unmatched {unmatched}".format(**enrichment)
             )
         for entry in stale:
             line = (f"STALE: {entry['id']} — {entry['age_days']} days — "
