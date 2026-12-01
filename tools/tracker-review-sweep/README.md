@@ -253,3 +253,55 @@ python3 src/tracker_review_sweep.py examples/enriched.json \
 ```
 
 Tests: 48 (26 v1 + 10 v2 + 12 v3).
+
+## v4 — weekly decision-debt digest (2026-12-01, TRK-0829)
+
+The sweep names stale records; the digest turns that into the
+weekly artifact a morning note actually wants: what is the total
+decision debt, what is the oldest of it, and whose desk is it on.
+
+```bash
+python3 src/decision_debt_digest.py <snapshot.json> \
+  [--days N] [--now ISO8601] [--limit N] [--details PATH ...] \
+  [--status in_review|blocked|all] [--json] [--out FILE]
+```
+
+- The digest reuses the sweep's audit (`tracker_review_sweep.audit`)
+  — there is no second copy of the STALE rule — and runs it in
+  `--status all` mode by default: stale in-review **and** stale
+  blocked records are both decision debt. `--status` restricts to
+  one class. The v3 `--details` links enrichment applies unchanged
+  (it can rescue an in-review record from the digest).
+- Output is a Markdown digest: a title line with the as-of date, a
+  one-line summary (examined N, stale in-review X, stale blocked Y,
+  total stale Z, oldest age), an **Oldest stale (top N)** list
+  (`--limit`, default 10; id, age days, status class, assignee or
+  `unassigned`, title — plus a `NO BLOCKER NAMED` flag on stale
+  blocked records with no blocker named), then a **By assignee**
+  grouping of *every* stale record (count + ids oldest-first per
+  group; the `unassigned` group always last). Sorting is
+  deterministic: age descending, tie-break id ascending. The
+  assignee is read from the record's `assignee` field (a few
+  alternate spellings are accepted); records without one land in
+  `unassigned`.
+- `--json` emits a machine form with the same data (`summary`,
+  `top`, `by_assignee`). `--out FILE` writes the Markdown digest to
+  FILE instead of stdout (stdout then carries only a one-line
+  note); `--json` + `--out` combine — JSON to stdout, Markdown to
+  the file.
+- Exit discipline matches the family: **0** = no stale (the digest
+  is still produced and says so), **1** = stale present, **2** =
+  INCOMPLETE (missing/unparseable/empty/duplicate snapshot or
+  details errors, or an age that cannot be determined) — on
+  INCOMPLETE **no digest is produced and no digest verdict is
+  claimed**. Usage errors exit 2 with no digest. Read-only: inputs
+  are never modified.
+
+```bash
+# the shipped example -> 3 stale of 5 examined, oldest 57.0 days, exit 1
+python3 src/decision_debt_digest.py examples/digest.json \
+  --now 2026-12-01T12:00:00+00:00
+# (expected output: examples/digest-expected.md)
+```
+
+Tests: 65 (48 v1–v3 sweep + 17 digest).
