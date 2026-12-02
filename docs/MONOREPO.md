@@ -8,9 +8,11 @@
 - **Separate repo** for infrastructure, standalone products, and anything with its own audience, deploy rhythm, or access rules.
 - **Spin out, don't start out.** An app graduates to its own repo when it proves it needs one.
 - **No big-bang migration.** Existing repos stay put; apps fold in opportunistically, one at a time, each fold verified (build green against the pushed artifact) before the next begins.
-- **Monorepo home:** `dsect-net/quantum` — the everything app is the platform's front door, so the repo restructures around it: `apps/` (quantum app first) and `packages/` (shared UI kit, auth, clients).
+- **Monorepo home:** `solorion-dev/quantum` (earlier drafts cite `dsect-net/quantum`; `dsect-net` no longer resolves as a GitHub owner, Dec 2 check) — the everything app is the platform's front door, so the repo restructures around it: `apps/` (quantum app first) and `packages/` (shared UI kit, auth, clients).
 
-## Repo inventory & classification (30 repos, audited Nov 1, 2026)
+## Repo inventory & classification (audited Oct 15, 2026; inventory re-checked Dec 2, 2026)
+
+> **Inventory check, Dec 2, 2026:** `gh repo list solorion-dev` returns **33** repos (one archived: `design-system`). The Oct 15 audit covered 29 and the Nov 1 refresh counted 30. Repos that exist now but have no classification are listed under *Not yet classified*. Classification calls (fold / stay / archive) are unchanged here: they are Scotty's / the owner's call, not a docs edit. Repos in other orgs the Quantum GitHub App can see (for example `Cadential-Studios`) are out of scope for this inventory.
 
 ### Fold into the monorepo (share Quantum's login / design / Tritium home)
 - `quantum` — becomes the monorepo home itself (`apps/quantum`)
@@ -24,7 +26,7 @@
 - `tritium-stacks` — infrastructure; different blast radius and cadence
 - `hub-api` — ops hub service; deploys independently (revisit only after the monorepo is proven)
 - `nebula` — large standalone generation service/product, actively developed
-- `eidolon` — standalone product, 108 MB, own identity
+- `soliloquy` (formerly `eidolon`; renamed Nov 15, 2026 — the old name redirects) — standalone product, own identity
 - `sol-app` — standalone product with its own APK/releases
 - `home-assistant` — server config repo, not an app
 - `quantum-codex` — the vault / operating-system docs
@@ -41,10 +43,16 @@
 ### Not yet classified (owner decision needed)
 - `scotty-stats` — present in the org; not in the Oct 15 audit. Fold / stay / archive is Scotty's call.
 - `quantum-credits` — present in the org; not in the Oct 15 audit. Fold / stay / archive is Scotty's call.
+- `quantum-ui` — present in the org (Dec 2 check); not in the Oct 15 audit. Fold / stay / archive is Scotty's call.
+- `breeze-studio` — present in the org (Dec 2 check); not in the Oct 15 audit. Fold / stay / archive is Scotty's call.
+- `cerebrum-os` — present in the org (Dec 2 check); not in the Oct 15 audit. Fold / stay / archive is Scotty's call.
+
+### Archived since the audit
+- `design-system` — archived on GitHub (Dec 2 check) while still listed above as the `packages/ui` fold source. Whether the fold plan changes is an owner call; this note only records the state.
 
 ## Phases (story points, Fibonacci)
 
-1. **Designate & document** — this issue + `docs/MONOREPO.md` in `dsect-net/quantum`. *(2 pts — done Oct 15)*
+1. **Designate & document** — this issue + `docs/MONOREPO.md` in `solorion-dev/quantum` (then `dsect-net/quantum`). *(2 pts — done Oct 15)*
 2. **Restructure quantum repo** — move the existing app to `apps/quantum`, create `packages/` skeleton, workspace tooling, build + tests verified green against the pushed ref, APK path unaffected. *(13 pts)*
 3. **First fold: research-hub** — smallest leaf, no dependents; proves the fold procedure end to end. *(3 pts)*
 4. **design-system → packages/ui** — highest value; every app imports the kit instead of vendoring copies. Import paths updated in quantum app; build verified. *(5 pts)*
@@ -58,4 +66,4 @@
 - One fold at a time; a fold is done only when the app builds and runs from the monorepo (verified against the pushed artifact, not a local tree).
 - Merging a fold = deploying it, per Scotty's standing rule; nothing folds silently.
 - Old repos are archived (not deleted) after a successful fold, with a pointer README to the monorepo.
-- Anything with its own users/releases (Sol, Eidolon) is out of scope unless Scotty explicitly adds it.
+- Anything with its own users/releases (Sol, Soliloquy) is out of scope unless Scotty explicitly adds it.
