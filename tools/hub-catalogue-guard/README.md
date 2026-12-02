@@ -17,10 +17,34 @@ Two failures motivated this tool:
   normal review flow diffed the tool catalogue. This tool is that diff.
 - **2026-11-20 — the 142 settlement.** The hub catalogue count was
   settled at exactly **142 TOOL_DEFS**, with the six `a2a_*` tools
-  **inside** the 142. A competing claim of 150 double-counted them.
+  **inside** the 142. A competing claim of 150 was read at the time as
+  double-counting them. On 2026-12-02 it was re-read as the gateway
+  `tools/list` layer instead (see *Which number is which*).
   Lesson encoded here: duplicate names inside one snapshot make any
   count unreliable, so duplicates are an `INCOMPLETE` verdict, never
   silently deduplicated.
+
+## Which number is which (verified 2026-12-02)
+
+Three layers get quoted as "the catalogue count". Always say which layer a number comes from.
+
+| Layer | What it counts | Value | Status |
+|---|---|---|---|
+| `TOOL_DEFS` | Hub entries in `lib/mcp-handlers.js` | **142** on hub-api `main` @ `6499bab` (136 `quantum_*` + 6 `a2a_*`; 2 viewer / 133 developer / 7 admin) | **Verified**: this guard returns base 142 with no duplicates, and a direct parse agrees |
+| Gateway `tools/list` (code) | `TOOL_DEFS` + `DEV_TOOL_DEFS` (4 `dev_*`, admin) + proxied `memory_*` (as many as the Memory server lists) | 146 + however many memory tools are listed; 152 if Memory lists 6 | Derived from code; the memory part is runtime-dependent |
+| Gateway `tools/list` (live) | What an admin key sees on the deployed hub | **150** reported by Cooper's Nov 28 assessment (134 `quantum_*`, 6 `memory_*`, 6 `a2a_*`, 4 `dev_*`, no duplicates) | **Not re-verified here** (no live call). 134 vs `main`'s 136 suggests the deployed hub may predate the latest `main` tool commit; unconfirmed |
+
+So "142" and "150" are both plausible, for different layers. 150 isn't necessarily a double count of `a2a_*`. It is consistent with a gateway list that adds `memory_*` and `dev_*` on top of `TOOL_DEFS`.
+
+**"148 after #133" is not reproducible** against current code:
+
+| Candidate | Guard result vs `main` @ `6499bab` |
+|---|---|
+| hub-api PR #133 head (`feat/hub-016-command-hub`) as-is | `DEREGISTER`: base 142, candidate 145, +10 / −7. It drops `quantum_skills_{list,find,get}`, `quantum_android_{list_tools,call}` and `quantum_desktop_{list_tools,call}` |
+| #133 rebased with nothing dropped (arithmetic) | 142 + 10 = 152 `TOOL_DEFS` |
+| hub-api PR #134 head (`worker/cooper/command-board-tools`) as-is | `DEREGISTER`: base 142, candidate 142, +4 / −4. It drops the android and desktop pairs, adds `quantum_board_*` |
+
+Neither PR can merge without a rebase and a `SAFE` re-run. Any doc (for example an `AGENTS.md`) that says "148 after #133" should drop the figure, or re-derive it after the rebase. Snapshots were read from git (`git show <ref>:lib/mcp-handlers.js`) on 2026-12-02.
 
 ## Usage
 
