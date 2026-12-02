@@ -17,10 +17,37 @@ Two failures motivated this tool:
   normal review flow diffed the tool catalogue. This tool is that diff.
 - **2026-11-20 — the 142 settlement.** The hub catalogue count was
   settled at exactly **142 TOOL_DEFS**, with the six `a2a_*` tools
-  **inside** the 142. A competing claim of 150 double-counted them.
+  **inside** the 142. A competing claim of 150 was read at the time as
+  double-counting them. On 2026-12-02 it was re-read as the gateway
+  `tools/list` layer instead (see *Which number is which*).
   Lesson encoded here: duplicate names inside one snapshot make any
   count unreliable, so duplicates are an `INCOMPLETE` verdict, never
   silently deduplicated.
+
+## Which number is which (verified 2026-12-02, re-checked after Volt's rebase)
+
+Three layers get quoted as "the catalogue count". Always say which layer a number comes from.
+
+| Layer | What it counts | Value | Status |
+|---|---|---|---|
+| `TOOL_DEFS` | Hub entries in `lib/mcp-handlers.js` | **142** on hub-api `main` @ `6499bab` (136 `quantum_*` + 6 `a2a_*`; 2 viewer / 133 developer / 7 admin) | **Verified**: this guard returns base 142 with no duplicates, and a direct parse agrees |
+| Gateway `tools/list` (hub-only) | `TOOL_DEFS` + `DEV_TOOL_DEFS` (4 `dev_*`, admin). Memory proxy excluded (stubbed or down) | **146** on `main` @ `6499bab` | **Verified** from source on 2026-12-02, and it matches Volt's snapshots in `/workspace/volt-hub-notes/snap/` |
+| Gateway `tools/list` (live) | What an admin key sees on the deployed hub, including proxied `memory_*` | **150** reported by Cooper's Nov 28 assessment (134 `quantum_*`, 6 `memory_*`, 6 `a2a_*`, 4 `dev_*`, no duplicates) | **Not re-verified here** (no live call). This is a different 150 from the hub-only 150 after #134 below |
+
+So "142" and "150" can both be right, for different layers. 150 is not simply a double count of `a2a_*`.
+
+### #133 / #134 after Volt's 2026-12-02 rebase
+
+Volt rebased both draft PRs onto `main` @ `6499bab`. The catalogue-guard was re-run on 2026-12-02 against `git show <ref>:lib/mcp-handlers.js` and `lib/mcp-dev-tools.js`. "Gateway (hub-only)" is `TOOL_DEFS` plus the 4 `dev_*` tools; Memory is excluded. All four rebased runs were `SAFE` with nothing removed. The same figures are in `/workspace/volt-hub-notes/catalogue-guard-run.txt`.
+
+| Branch | SHA | `TOOL_DEFS` | Gateway (hub-only) | Guard vs `main` @ `6499bab` |
+|---|---|---|---|---|
+| `volt/hub134-board-tools-20261202` (rebased #134) | `271feec` | **146** | **150** | `SAFE`, +4 (`quantum_board_*`), removed 0 |
+| `volt/hub133-command-hub-20261202` (rebased #133) | `171cf1d` | **152** | **156** | `SAFE`, +10 (decision / approval / flag / pulse), removed 0 |
+| `volt/hub133-134-integration-20261202` (both together) | `22f92b7` | **156** | **160** | `SAFE`, +14, removed 0 |
+| Old #133 head `feat/hub-016-command-hub` @ `2438deb` | `2438deb` | 145 | — | **`DEREGISTER`**: base 142, candidate 145, +10 / −7. Drops `quantum_skills_{list,find,get}`, `quantum_android_{list_tools,call}` and `quantum_desktop_{list_tools,call}` |
+
+**"148 after #133" is not a current number.** It does not appear on `main`, on the rebased branches, or on the old #133 head. Any doc (for example an off-repo `AGENTS.md`) that still quotes 148 should drop it. There is no `AGENTS.md` in `solorion-dev/quantum` or `hub-api` on `main`.
 
 ## Usage
 
