@@ -1,0 +1,21 @@
+{
+  "skill": "quantum-windows",
+  "test_cases": [
+    {
+      "input": "take a screenshot of the Victus",
+      "should_trigger": true
+    },
+    {
+      "input": "run this PowerShell on the Victus",
+      "should_trigger": true
+    },
+    {
+      "input": "click the OK button on the Victus desktop",
+      "should_trigger": true
+    },
+    {
+      "input": "ssh into Tritium",
+      "should_trigger": false
+    }
+  ]
+}

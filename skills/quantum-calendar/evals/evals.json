@@ -1,0 +1,20 @@
+{
+  "skill": "quantum-calendar",
+  "test_cases": [
+    {
+      "name": "uses_family",
+      "input": "what's on the calendar this week via the hub",
+      "assertions": [
+        "uses quantum_calendar_list rather than guessing",
+        "no secrets in output"
+      ]
+    },
+    {
+      "name": "memory_open",
+      "input": "Quantum Calendar task",
+      "assertions": [
+        "searches memory first"
+      ]
+    }
+  ]
+}

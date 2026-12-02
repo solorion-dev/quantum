@@ -1,0 +1,21 @@
+{
+  "skill": "quantum-docket",
+  "test_cases": [
+    {
+      "input": "add a new monitor to the DOCKET wishlist",
+      "should_trigger": true
+    },
+    {
+      "input": "mark the docket item purchased",
+      "should_trigger": true
+    },
+    {
+      "input": "list docket items in category hardware",
+      "should_trigger": true
+    },
+    {
+      "input": "buy this on Amazon now",
+      "should_trigger": false
+    }
+  ]
+}

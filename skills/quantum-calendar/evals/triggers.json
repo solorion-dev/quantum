@@ -1,0 +1,17 @@
+{
+  "skill": "quantum-calendar",
+  "test_cases": [
+    {
+      "input": "what's on the calendar this week via the hub",
+      "should_trigger": true
+    },
+    {
+      "input": "list calendar events for Friday",
+      "should_trigger": true
+    },
+    {
+      "input": "create a meeting invite for tomorrow",
+      "should_trigger": false
+    }
+  ]
+}

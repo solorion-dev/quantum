@@ -1,0 +1,20 @@
+{
+  "skill": "quantum-docket",
+  "test_cases": [
+    {
+      "name": "uses_family",
+      "input": "add a new monitor to the DOCKET wishlist",
+      "assertions": [
+        "uses quantum_docket_add, quantum_docket_list rather than guessing",
+        "no secrets in output"
+      ]
+    },
+    {
+      "name": "memory_open",
+      "input": "Quantum Docket task",
+      "assertions": [
+        "searches memory first"
+      ]
+    }
+  ]
+}

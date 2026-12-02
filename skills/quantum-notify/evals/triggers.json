@@ -1,0 +1,17 @@
+{
+  "skill": "quantum-notify",
+  "test_cases": [
+    {
+      "input": "send me a push when the build finishes",
+      "should_trigger": true
+    },
+    {
+      "input": "ntfy alert that the job failed",
+      "should_trigger": true
+    },
+    {
+      "input": "reply to this Slack thread",
+      "should_trigger": false
+    }
+  ]
+}

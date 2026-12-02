@@ -1,0 +1,20 @@
+{
+  "skill": "quantum-windows",
+  "test_cases": [
+    {
+      "name": "uses_family",
+      "input": "take a screenshot of the Victus",
+      "assertions": [
+        "uses quantum_windows_system_info, quantum_windows_command rather than guessing",
+        "no secrets in output"
+      ]
+    },
+    {
+      "name": "memory_open",
+      "input": "Quantum Windows (Victus) task",
+      "assertions": [
+        "searches memory first"
+      ]
+    }
+  ]
+}

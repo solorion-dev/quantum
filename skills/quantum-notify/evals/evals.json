@@ -1,0 +1,20 @@
+{
+  "skill": "quantum-notify",
+  "test_cases": [
+    {
+      "name": "uses_family",
+      "input": "send me a push when the build finishes",
+      "assertions": [
+        "uses quantum_notify rather than guessing",
+        "no secrets in output"
+      ]
+    },
+    {
+      "name": "memory_open",
+      "input": "Quantum Notify task",
+      "assertions": [
+        "searches memory first"
+      ]
+    }
+  ]
+}
