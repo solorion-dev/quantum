@@ -1,8 +1,8 @@
 /**
  * hub-api MCP gateway client — Quantum's Swiss-army knife surface.
  *
- * The hub exposes `POST {base}/mcp` (streamable-HTTP JSON-RPC) with ~30
- * `dsect_*` tools (mail, calendar, drive, codex, github, docket, home
+ * The hub exposes `POST {base}/mcp` (streamable-HTTP JSON-RPC) with ~150
+ * `quantum_*` tools (mail, calendar, drive, codex, github, docket, home
  * assistant, service logs/status/restart). On the tailnet the dashboard
  * endpoints are identity-authenticated; the MCP gateway is Bearer-gated
  * (worker keys), so the key comes from the user's Connection settings and
@@ -83,12 +83,22 @@ const MUTATING_HINTS = [
   'mint',
 ];
 
+/**
+ * The hub renamed its tools dsect_* → quantum_* (hub-api #89, Oct 2026) and
+ * keeps dsect_* only as a call-time alias that tools/list never advertises.
+ * Everything in this app speaks quantum_*; this maps a stray legacy name
+ * (old fixture, cached listing) onto the canonical one.
+ */
+export function toCanonicalToolName(name: string): string {
+  return name.startsWith('dsect_') ? 'quantum_' + name.slice('dsect_'.length) : name;
+}
+
 /** Conservative classifier: names matching known mutating verbs are mutating. */
 export function classifyTool(name: string): ToolKind {
-  if (name === 'dsect_whoami') return 'read';
-  const lower = name.toLowerCase();
+  const canonical = toCanonicalToolName(name);
+  if (canonical === 'quantum_whoami') return 'read';
+  const lower = canonical.toLowerCase();
   if (MUTATING_HINTS.some((h) => lower.includes(h))) return 'mutating';
-  if (lower.startsWith('dsect_')) return 'unknown';
   return 'unknown';
 }
 
@@ -285,8 +295,8 @@ export function renderToolResult(blocks: McpContentBlock[]): string[] {
   });
 }
 
-/** Group tools by their infix area: dsect_mail_* → "mail". */
+/** Group tools by their infix area: quantum_mail_* → "mail" (legacy dsect_* tolerated). */
 export function toolArea(name: string): string {
-  const m = /^dsect_([a-z]+)/.exec(name);
+  const m = /^quantum_([a-z]+)/.exec(toCanonicalToolName(name));
   return m ? m[1] : 'other';
 }
