@@ -1,0 +1,20 @@
+{
+  "skill": "quantum-a2a",
+  "test_cases": [
+    {
+      "name": "uses_family",
+      "input": "delegate this to another agent over A2A",
+      "assertions": [
+        "uses a2a_discover, a2a_send_task rather than guessing",
+        "no secrets in output"
+      ]
+    },
+    {
+      "name": "memory_open",
+      "input": "Quantum A2A task",
+      "assertions": [
+        "searches memory first"
+      ]
+    }
+  ]
+}

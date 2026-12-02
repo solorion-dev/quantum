@@ -1,0 +1,17 @@
+{
+  "skill": "quantum-hass",
+  "test_cases": [
+    {
+      "input": "what state is the living room light in via the hub",
+      "should_trigger": true
+    },
+    {
+      "input": "quantum_hass_states for sensors",
+      "should_trigger": true
+    },
+    {
+      "input": "write a Home Assistant automation YAML from scratch",
+      "should_trigger": false
+    }
+  ]
+}

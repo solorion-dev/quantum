@@ -1,0 +1,20 @@
+{
+  "skill": "quantum-tailscale",
+  "test_cases": [
+    {
+      "name": "uses_family",
+      "input": "is the Victus online on the tailnet",
+      "assertions": [
+        "uses quantum_tailscale_status rather than guessing",
+        "no secrets in output"
+      ]
+    },
+    {
+      "name": "memory_open",
+      "input": "Quantum Tailscale task",
+      "assertions": [
+        "searches memory first"
+      ]
+    }
+  ]
+}

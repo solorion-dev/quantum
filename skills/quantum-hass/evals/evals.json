@@ -1,0 +1,20 @@
+{
+  "skill": "quantum-hass",
+  "test_cases": [
+    {
+      "name": "uses_family",
+      "input": "what state is the living room light in via the hub",
+      "assertions": [
+        "uses quantum_hass_states, quantum_hass_call_service rather than guessing",
+        "no secrets in output"
+      ]
+    },
+    {
+      "name": "memory_open",
+      "input": "Quantum HASS task",
+      "assertions": [
+        "searches memory first"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "skill": "quantum-collab",
+  "test_cases": [
+    {
+      "input": "add a task under the hub collab goal",
+      "should_trigger": true
+    },
+    {
+      "input": "show the kanban for the collab goal",
+      "should_trigger": true
+    },
+    {
+      "input": "move that collab task to done",
+      "should_trigger": true
+    },
+    {
+      "input": "open a TRK tracker item",
+      "should_trigger": false
+    }
+  ]
+}

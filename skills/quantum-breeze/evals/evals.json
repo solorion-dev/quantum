@@ -1,0 +1,20 @@
+{
+  "skill": "quantum-breeze",
+  "test_cases": [
+    {
+      "name": "uses_family",
+      "input": "read this script in the cooper voice with Breeze",
+      "assertions": [
+        "uses quantum_breeze_list_voices, quantum_breeze_generate rather than guessing",
+        "no secrets in output"
+      ]
+    },
+    {
+      "name": "memory_open",
+      "input": "Quantum Breeze (voice) task",
+      "assertions": [
+        "searches memory first"
+      ]
+    }
+  ]
+}

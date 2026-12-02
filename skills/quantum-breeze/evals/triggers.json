@@ -1,0 +1,21 @@
+{
+  "skill": "quantum-breeze",
+  "test_cases": [
+    {
+      "input": "read this script in the cooper voice with Breeze",
+      "should_trigger": true
+    },
+    {
+      "input": "design a new Breeze voice",
+      "should_trigger": true
+    },
+    {
+      "input": "is my Breeze job done yet",
+      "should_trigger": true
+    },
+    {
+      "input": "transcribe this audio file",
+      "should_trigger": false
+    }
+  ]
+}

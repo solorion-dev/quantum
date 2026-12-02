@@ -1,0 +1,21 @@
+{
+  "skill": "quantum-a2a",
+  "test_cases": [
+    {
+      "input": "delegate this to another agent over A2A",
+      "should_trigger": true
+    },
+    {
+      "input": "check my A2A inbox",
+      "should_trigger": true
+    },
+    {
+      "input": "what's the status of that A2A task",
+      "should_trigger": true
+    },
+    {
+      "input": "email Cooper about it",
+      "should_trigger": false
+    }
+  ]
+}

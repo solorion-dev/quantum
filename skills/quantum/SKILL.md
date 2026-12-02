@@ -1,6 +1,6 @@
 ---
 name: quantum
-version: 1.0.1
+version: 1.1.0
 description: "Core Quantum skill. Use on /quantum, Quantum, Tritium, DSECT, Nebula, Sol, Codex, hub, or fleet work. Loads rules, product map, and the memory open/close protocol, then routes to quantum-systems, quantum-doctor, quantum-mail, quantum-goals, quantum-todos, or quantum-bookkeeper."
 tags: [quantum, fleet]
 status: active
@@ -34,6 +34,15 @@ Older drafts (2026-08 skill-creation prompt, holographic sqlite paths, retired r
 | New goal, codename, register | `quantum-goals` |
 | Shared todo, hand a task to another agent | `quantum-todos` |
 | File, lint, fold notes or memory dupes | `quantum-bookkeeper` |
+| Collab goals, sub-goals, tasks, kanban (`quantum_collab_*`) | `quantum-collab` |
+| Breeze voice / TTS jobs (`quantum_breeze_*`) | `quantum-breeze` |
+| Delegate to or answer another agent over A2A (`a2a_*`) | `quantum-a2a` |
+| DOCKET wishlist (`quantum_docket_*`) | `quantum-docket` |
+| Home Assistant via the hub (`quantum_hass_*`; 401 until TRK-0833) | `quantum-hass` |
+| Victus Windows via the hub (`quantum_windows_*`, mouse via `quantum_desktop_*`) | `quantum-windows` |
+| Read a calendar via the hub (`quantum_calendar_list`) | `quantum-calendar` |
+| Push notification (`quantum_notify`) | `quantum-notify` |
+| Tailnet peers / reachability (`quantum_tailscale_status`) | `quantum-tailscale` |
 
 ## Close (required)
 

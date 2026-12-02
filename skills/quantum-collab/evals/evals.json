@@ -1,0 +1,20 @@
+{
+  "skill": "quantum-collab",
+  "test_cases": [
+    {
+      "name": "uses_family",
+      "input": "add a task under the hub collab goal",
+      "assertions": [
+        "uses quantum_collab_goal_create, quantum_collab_goal_list rather than guessing",
+        "no secrets in output"
+      ]
+    },
+    {
+      "name": "memory_open",
+      "input": "Quantum Collab task",
+      "assertions": [
+        "searches memory first"
+      ]
+    }
+  ]
+}

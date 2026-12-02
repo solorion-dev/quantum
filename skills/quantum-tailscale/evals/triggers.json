@@ -1,0 +1,17 @@
+{
+  "skill": "quantum-tailscale",
+  "test_cases": [
+    {
+      "input": "is the Victus online on the tailnet",
+      "should_trigger": true
+    },
+    {
+      "input": "show tailscale status from the hub",
+      "should_trigger": true
+    },
+    {
+      "input": "change the tailscale ACLs",
+      "should_trigger": false
+    }
+  ]
+}
