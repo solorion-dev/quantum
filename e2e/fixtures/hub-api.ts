@@ -37,15 +37,15 @@ import type { Page } from '@playwright/test';
  *    src/api/mcp.ts): `initialize` (session id comes back in the
  *    `mcp-session-id` response header) → `notifications/initialized` →
  *    `tools/list` → `tools/call` for the curated runners, notably
- *    `dsect_services_status`, whose text block must be JSON of the
+ *    `quantum_services_status`, whose text block must be JSON of the
  *    shape `{ ok, total, up, problems, services: [{id, name, group,
  *    status}] }` for the screen's pretty renderer to engage.
  *  - Mail (src/screens/Mail/* over src/api/mail.ts): the same gateway
- *    session, then `tools/call` for `dsect_mail_list` (rows keyed
+ *    session, then `tools/call` for `quantum_mail_list` (rows keyed
  *    uid/seen/flagged/received/from/to/subject/message_id/bytes/
- *    triage), `dsect_mail_read` (full message keyed by `date`, `text`,
+ *    triage), `quantum_mail_read` (full message keyed by `date`, `text`,
  *    `html_only`, attachments by name/type/bytes) and
- *    `dsect_mail_mailboxes` / `dsect_mail_mark`.
+ *    `quantum_mail_mailboxes` / `quantum_mail_mark`.
  * Tool results travel as `{ content: [{ type: 'text', text }] }` where
  * `text` is the JSON-stringified tool payload — the exact envelope the
  * unit tests in src/api/mcp.test.ts / mail.test.ts mock. The fixture
@@ -243,22 +243,22 @@ export const STUB_MCP_SESSION_ID = 'stub-mcp-session-1';
  * screen renders it: the four curated read-only runners from
  * src/api/mcpTools.ts (services status, service logs, monitor
  * snapshot, whoami) plus the mail tools the Mail tab calls.
- * `dsect_tailscale_status` is deliberately absent, matching the real
+ * `quantum_tailscale_status` is deliberately absent, matching the real
  * gateway — the screen renders its "Not published yet" card for it.
  */
 export const STUB_MCP_TOOLS = [
-  { name: 'dsect_services_status', description: 'Live health of every Tritium service (up/down, latency) by name and group.', inputSchema: { type: 'object', properties: { only_problems: { type: 'boolean' } } } },
-  { name: 'dsect_service_logs', description: 'Tail docker logs for one service (allowlisted container names only).', inputSchema: { type: 'object', properties: { service: { type: 'string' }, tail: { type: 'number' } } } },
-  { name: 'dsect_monitor_snapshot', description: 'Latest host monitor snapshot — CPU, memory, disk, and temperatures.', inputSchema: { type: 'object', properties: {} } },
-  { name: 'dsect_whoami', description: 'Show the role, key id, and audience behind this worker key.', inputSchema: { type: 'object', properties: {} } },
-  { name: 'dsect_mail_list', description: 'List messages in your @dsect.net mailbox, newest first, with HERALD triage.', inputSchema: { type: 'object', properties: { folder: { type: 'string' }, limit: { type: 'number' } } } },
-  { name: 'dsect_mail_read', description: 'Read one message as plain text (attachments listed by name and size only).', inputSchema: { type: 'object', properties: { folder: { type: 'string' }, uid: { type: 'number' } } } },
-  { name: 'dsect_mail_mark', description: 'Mark a message read or unread in your mailbox.', inputSchema: { type: 'object', properties: { folder: { type: 'string' }, uid: { type: 'number' }, seen: { type: 'boolean' } } } },
-  { name: 'dsect_mail_mailboxes', description: 'Which mailboxes you can use: your own, as scoped by your worker key.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'quantum_services_status', description: 'Live health of every Tritium service (up/down, latency) by name and group.', inputSchema: { type: 'object', properties: { only_problems: { type: 'boolean' } } } },
+  { name: 'quantum_service_logs', description: 'Tail docker logs for one service (allowlisted container names only).', inputSchema: { type: 'object', properties: { service: { type: 'string' }, tail: { type: 'number' } } } },
+  { name: 'quantum_monitor_snapshot', description: 'Latest host monitor snapshot — CPU, memory, disk, and temperatures.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'quantum_whoami', description: 'Show the role, key id, and audience behind this worker key.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'quantum_mail_list', description: 'List messages in your @dsect.net mailbox, newest first, with HERALD triage.', inputSchema: { type: 'object', properties: { folder: { type: 'string' }, limit: { type: 'number' } } } },
+  { name: 'quantum_mail_read', description: 'Read one message as plain text (attachments listed by name and size only).', inputSchema: { type: 'object', properties: { folder: { type: 'string' }, uid: { type: 'number' } } } },
+  { name: 'quantum_mail_mark', description: 'Mark a message read or unread in your mailbox.', inputSchema: { type: 'object', properties: { folder: { type: 'string' }, uid: { type: 'number' }, seen: { type: 'boolean' } } } },
+  { name: 'quantum_mail_mailboxes', description: 'Which mailboxes you can use: your own, as scoped by your worker key.', inputSchema: { type: 'object', properties: {} } },
 ];
 
 /**
- * tools/call `dsect_services_status` — consistent with the Part 1
+ * tools/call `quantum_services_status` — consistent with the Part 1
  * tables above: the same four services, the same states (Hub API and
  * Nebula up, Eclipse down, DSECT Mail degraded), so total 4 / up 2 /
  * problems 2 matches STUB_SUMMARY (2 of 4 up) exactly.
@@ -280,7 +280,7 @@ export const STUB_SERVICES_STATUS = {
 export const STUB_MAILBOX = 'scotty@dsect.net';
 
 /**
- * tools/call `dsect_mail_list` rows (INBOX) — senders are the Part 1
+ * tools/call `quantum_mail_list` rows (INBOX) — senders are the Part 1
  * roster (Cooper, Qubit, Helm) writing to Scotty's mailbox, and the
  * subjects lean on Part 1 fixture facts (the Nebula stub render, the
  * OVMS docket item) so the two fixture halves tell one story.
@@ -327,7 +327,7 @@ export const STUB_MAIL_MESSAGES = [
   },
 ];
 
-/** tools/call `dsect_mail_read` payloads, keyed by uid. */
+/** tools/call `quantum_mail_read` payloads, keyed by uid. */
 export const STUB_MAIL_READ: Record<number, Record<string, unknown>> = {
   103: {
     ok: true,
@@ -782,7 +782,7 @@ function mcpToolResult(payload: unknown): Record<string, unknown> {
  */
 function mcpCallTool(name: string, args: Record<string, unknown>): Record<string, unknown> | null {
   switch (name) {
-    case 'dsect_services_status': {
+    case 'quantum_services_status': {
       if (args['only_problems'] === true) {
         return mcpToolResult({
           ...STUB_SERVICES_STATUS,
@@ -791,17 +791,17 @@ function mcpCallTool(name: string, args: Record<string, unknown>): Record<string
       }
       return mcpToolResult(STUB_SERVICES_STATUS);
     }
-    case 'dsect_service_logs':
+    case 'quantum_service_logs':
       return mcpToolResult(
         `stub log for ${String(args['service'] ?? 'hub-api')}: fixture gateway healthy, no errors in the last hour.`,
       );
-    case 'dsect_monitor_snapshot':
+    case 'quantum_monitor_snapshot':
       return mcpToolResult({ ok: true, cpuPct: 37, memPct: 39, load1: 1.25, uptimeSec: 90061 });
-    case 'dsect_whoami':
+    case 'quantum_whoami':
       return mcpToolResult({ ok: true, role: 'developer', keyId: 'stub-worker', agent: 'cooper' });
-    case 'dsect_mail_mailboxes':
+    case 'quantum_mail_mailboxes':
       return mcpToolResult({ ok: true, own: STUB_MAILBOX, mailboxes: [STUB_MAILBOX] });
-    case 'dsect_mail_list': {
+    case 'quantum_mail_list': {
       const folder = String(args['folder'] ?? 'INBOX');
       if (folder !== 'INBOX') {
         return mcpToolResult({
@@ -821,12 +821,12 @@ function mcpCallTool(name: string, args: Record<string, unknown>): Record<string
         messages: rows,
       });
     }
-    case 'dsect_mail_read': {
+    case 'quantum_mail_read': {
       const uid = Number(args['uid']);
       const payload = STUB_MAIL_READ[uid] ?? STUB_MAIL_READ[103]!;
       return mcpToolResult({ ...payload, folder: String(args['folder'] ?? 'INBOX'), uid });
     }
-    case 'dsect_mail_mark':
+    case 'quantum_mail_mark':
       return mcpToolResult({
         ok: true,
         mailbox: STUB_MAILBOX,
@@ -834,7 +834,7 @@ function mcpCallTool(name: string, args: Record<string, unknown>): Record<string
         uid: Number(args['uid'] ?? 0),
         seen: args['seen'] === true,
       });
-    case 'dsect_mail_send':
+    case 'quantum_mail_send':
       return mcpToolResult({
         ok: true,
         from: STUB_MAILBOX,

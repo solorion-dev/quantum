@@ -114,7 +114,7 @@ describe('mailStatusLine', () => {
 describe('MAIL_META', () => {
   it('carries the label and description for the settings UI', () => {
     expect(MAIL_META.label).toBe('Mail');
-    expect(MAIL_META.description).toContain('dsect_mail_');
+    expect(MAIL_META.description).toContain('quantum_mail_');
     expect(MAIL_META.description).toContain('MCP worker key');
   });
 });

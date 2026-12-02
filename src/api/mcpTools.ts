@@ -101,7 +101,7 @@ export const KNOWN_UNPUBLISHED_TOOLS: { tool: string; note: string }[] = [
 /** Friendly display title for a tool not in the curated catalog. */
 export function toolDisplayName(name: string): string {
   return name
-    .replace(/^quantum_/, '')
+    .replace(/^(?:quantum|dsect)_/, '')
     .split('_')
     .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w))
     .join(' ');
