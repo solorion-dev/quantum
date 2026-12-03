@@ -1,1 +1,101 @@
-IyBoZWF2eS1zdGFydC1nYXRlCgpQcmUtZmxpZ2h0IHJlZnVzYWwgZm9yIGhlYXZ5IHN0YXJ0cyBvbiBUcml0aXVtIOKAlCB0aGUgMjAyNi0xMS0wMSBnYXRlIGFzIGNvZGUuCgpPbiAyMDI2LTExLTAxIGEgaGVhdnkgZmlyc3QgYm9vdCBpbnRvIGEgc3dhcC1waW5uZWQgVHJpdGl1bSBjYXNjYWRlZCB0byBsb2FkCjEzNSwgYSBzdGFydmVkIGNsb3VkZmxhcmVkICh+MjAgbWluIDEwMzMgb3V0YWdlKSwgYW4gT09NIGtpbGwsIGFuZCBmbGVldC13aWRlCnRpbWVvdXRzLiBBR0VOVFMubWQgaGFzIGNhcnJpZWQgdGhlIHJ1bGUgZXZlciBzaW5jZTogYmVmb3JlIHN0YXJ0aW5nIG9yCnJlc3RhcnRpbmcgYW55IHNlcnZpY2UgZXhwZWN0ZWQgdG8gdGFrZSA+MiBHaUIgUkFNLCBjaGVjayBgZnJlZSAtaGAgKyBgdXB0aW1lYAphbmQgU1RPUCB3aGVuIHN3YXAgaXMg4omlOTAlIHVzZWQgT1IgTWVtQXZhaWxhYmxlIDwgNCBHaUIgT1IgbG9hZDEgPiAyMC4gQSBydWxlCmluIHByb3NlIGdldHMgc2tpcHBlZCB1bmRlciBwcmVzc3VyZSAob24gMjAyNi0xMS0yNSBhIGA7YC1jaGFpbmVkIHByZWZsaWdodApSRUZVU0VEIGFuZCB0aGUgcmVzdGFydCByYW4gYW55d2F5KS4gVGhpcyB0b29sIG1ha2VzIHRoZSB2ZXJkaWN0IG1lY2hhbmljYWwg4oCUCmFuZCB0aGUgc3RhbmRpbmcgZGlzY2lwbGluZSBpcyB1bmNoYW5nZWQ6IHJ1biB0aGUgZ2F0ZSBhcyBhICoqc2VwYXJhdGUgc3RlcCoqLApyZWFkIGl0cyB2ZXJkaWN0LCBhbmQgb25seSB0aGVuIGNvbXBvc2UgdGhlIHN0YXJ0IGNvbW1hbmQuIE5ldmVyIGBnYXRlOyBzdGFydGAuCgojIyBWZXJkaWN0cwoKfCBFeGl0IHwgVmVyZGljdCB8IE1lYW5pbmcgfAp8LS0tfC0tLXwtLS18CnwgMCB8IFBBU1MgfCBObyBsZWcgdHJpcHM7IHRoZSBzdGFydCBtYXkgcHJvY2VlZCAodGhpcyBnYXRlIG9ubHkpIHwKfCAxIHwgUkVGVVNFIHwg4omlMSBsZWcgdHJpcHMg4oCUIGVhY2ggcmVhc29uIGlzIG5hbWVkIHwKfCAyIHwgSU5DT01QTEVURSB8IElucHV0IG1pc3NpbmcvdW5wYXJzZWFibGUvbmVnYXRpdmUvaW5jb25zaXN0ZW50LCBvciB1c2FnZSBlcnJvciDigJQgbmV2ZXIgYSBQQVNTIHwKClRocmVzaG9sZHMgYXJlICoqdG9vbC1vd25lZCoqIChzd2FwIOKJpTkwJSwgTWVtQXZhaWxhYmxlIDw0MDk2IE1pQiwgbG9hZDEgPjIwKS4KU25hcHNob3Qga2V5cyBhdHRlbXB0aW5nIHRvIG92ZXJyaWRlIHRoZW0gKGBzd2FwX21heF9wY3RgLCBgbWVtX21pbl9taWJgLApgbG9hZDFfbWF4YCwgYHRocmVzaG9sZHNgKSBhcmUgcmVwb3J0ZWQgaW4gYGlnbm9yZWRfa2V5c2AgYW5kIG5ldmVyIGhvbm91cmVkLgpBbiBvcHRpb25hbCBqb2IgZXN0aW1hdGUgKGBqb2JfbWliYCAvIGAtLWpvYi1taWJgKSBhbHNvIHJlZnVzZXMgd2hlbiB0aGUgam9iCmFsb25lIGV4Y2VlZHMgTWVtQXZhaWxhYmxlLgoKIyMgUnVuIGl0CgpgYGBiYXNoCiMgb3BlcmF0b3Igc25hcHNob3QgKHByb2R1Y2VkIG9uIFRyaXRpdW0sIGUuZy4gZnJvbSBgZnJlZSAtbWAgKyAvcHJvYy9sb2FkYXZnKQpweXRob24zIHNyYy9oZWF2eV9zdGFydF9nYXRlLnB5IHNuYXBzaG90Lmpzb24gWy0tam9iLW1pYiAzMDcyXSBbLS1qc29uXQoKIyBzYXZlZCAvcHJvYyBmaWxlcyBmcm9tIHRoZSB0YXJnZXQgaG9zdApweXRob24zIHNyYy9oZWF2eV9zdGFydF9nYXRlLnB5IC0tbWVtaW5mbyBtZW1pbmZvLnR4dCAtLWxvYWRhdmcgbG9hZGF2Zy50eHQKCiMgb24gdGhlIHRhcmdldCBob3N0IGl0c2VsZiBvbmx5CnB5dGhvbjMgc3JjL2hlYXZ5X3N0YXJ0X2dhdGUucHkgLS1saXZlCgpweXRob24zIGV4YW1wbGVzLy4uL3NyYy9oZWF2eV9zdGFydF9nYXRlLnB5IGV4YW1wbGVzL3Bhc3MuanNvbiAgICAgICAgICAgICAgIyBQQVNTLCBleGl0IDAKcHl0aG9uMyBzcmMvaGVhdnlfc3RhcnRfZ2F0ZS5weSBleGFtcGxlcy9yZWZ1c2Utc3dhcC1mdWxsLmpzb24gICAgICAgICAgICAgIyBSRUZVU0UsIGV4aXQgMQpweXRob24zIC1tIHVuaXR0ZXN0IGRpc2NvdmVyIC1zIHRlc3RzICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAjIHN1aXRlCmBgYAoKU25hcHNob3QgSlNPTiBmaWVsZHM6IGBtZW1fYXZhaWxhYmxlX21pYmAsIGBzd2FwX3RvdGFsX21pYmAsIGFuZApgc3dhcF91c2VkX21pYmAgKG9yIGBzd2FwX2ZyZWVfbWliYCwgZnJvbSB3aGljaCB1c2VkIGlzIGRlcml2ZWQpLCBgbG9hZDFgLApvcHRpb25hbCBgam9iX21pYmAuIFJlYWQtb25seSwgc3RkbGliLW9ubHksIG5vIG5ldHdvcmsgY2FsbHMuCgojIyBPcmlnaW4gLyBmaWVsZCBub3RlCgpCdWlsdCAyMDI2LTEyLTAyIChUUkstMDgzMCkuIEZpcnN0IGZpZWxkIHJ1biB0aGUgc2FtZSBkYXksIGFnYWluc3QgVHJpdGl1bSdzCmxpdmUgYC9wcm9jYCB2YWx1ZXMgKHN3YXAgOCwxOTEvOCwxOTEgTWlCID0gMTAwJSwgTWVtQXZhaWxhYmxlIDI4LDg5NiBNaUIsCmxvYWQxIDAuNjgpOiAqKlJFRlVTRSoqIG9uIHRoZSBzd2FwIGxlZyBhbG9uZSDigJQgdGhlIHNhbWUgdmVyZGljdCB0aGF0IGNvcnJlY3RseQprZWVwcyB0aGUgZmluaXNoZWQgU29saWxvcXV5IHJlYnVpbGQgKFRSSy0wODI3KSB1bmRlcGxveWVkIHVudGlsIHN0YWxlIHN3YXAKcmVzaWRlbnRzIGFyZSByZXRpcmVkLgo=
+# heavy-start-gate
+
+Pre-flight refusal for heavy starts on Tritium — the 2026-11-01 gate as code.
+
+On 2026-11-01 a heavy first boot into a swap-pinned Tritium cascaded to load
+135, a starved cloudflared (~20 min 1033 outage), an OOM kill, and fleet-wide
+timeouts. AGENTS.md has carried the rule ever since: before starting or
+restarting any service expected to take >2 GiB RAM, check `free -h` + `uptime`
+and STOP when swap is ≥90% used OR MemAvailable < 4 GiB OR load1 > 20. A rule
+in prose gets skipped under pressure (on 2026-11-25 a `;`-chained preflight
+REFUSED and the restart ran anyway). This tool makes the verdict mechanical —
+and the standing discipline is unchanged: run the gate as a **separate step**,
+read its verdict, and only then compose the start command. Never `gate; start`.
+
+## Verdicts
+
+| Exit | Verdict | Meaning |
+|---|---|---|
+| 0 | PASS | No leg trips; the start may proceed (this gate only) |
+| 1 | REFUSE | ≥1 leg trips — each reason is named |
+| 2 | INCOMPLETE | Input missing/unparseable/negative/inconsistent, or usage error — never a PASS |
+
+Thresholds are **tool-owned** (swap ≥90%, MemAvailable <4096 MiB, load1 >20).
+Snapshot keys attempting to override them (`swap_max_pct`, `mem_min_mib`,
+`load1_max`, `thresholds`) are reported in `ignored_keys` and never honoured.
+An optional job estimate (`job_mib` / `--job-mib`) also refuses when the job
+alone exceeds MemAvailable.
+
+## Run it
+
+```bash
+# operator snapshot (produced on Tritium, e.g. from `free -m` + /proc/loadavg)
+python3 src/heavy_start_gate.py snapshot.json [--job-mib 3072] [--json]
+
+# saved /proc files from the target host
+python3 src/heavy_start_gate.py --meminfo meminfo.txt --loadavg loadavg.txt
+
+# on the target host itself only
+python3 src/heavy_start_gate.py --live
+
+python3 examples/../src/heavy_start_gate.py examples/pass.json              # PASS, exit 0
+python3 src/heavy_start_gate.py examples/refuse-swap-full.json             # REFUSE, exit 1
+python3 -m unittest discover -s tests                                      # suite
+```
+
+Snapshot JSON fields: `mem_available_mib`, `swap_total_mib`, and
+`swap_used_mib` (or `swap_free_mib`, from which used is derived), `load1`,
+optional `job_mib`. Read-only, stdlib-only, no network calls.
+
+## Origin / field note
+
+Built 2026-12-02 (TRK-0830). First field run the same day, against Tritium's
+live `/proc` values (swap 8,191/8,191 MiB = 100%, MemAvailable 28,896 MiB,
+load1 0.68): **REFUSE** on the swap leg alone — the same verdict that correctly
+keeps the finished Soliloquy rebuild (TRK-0827) undeployed until stale swap
+residents are retired.
+
+## swap-census — who is resident in swap?
+
+The gate says REFUSE when swap is pinned; it cannot say *what* is in
+swap. `src/swap_census.py` is the companion census (built 2026-12-03):
+a read-only ranking of per-process swap so a REFUSE comes with the
+pick-list — largest non-protected residents first (idle daemons first,
+then Scotty's call on the big hogs, per the AGENTS.md pick-list). It
+ranks only: it never kills, signals, or renices anything.
+
+Fleet lifelines — names containing `cloudflared`, `tailscaled`,
+`hub-api`, or `dsect-hub` (the OOMScoreAdjust=-800 processes) — are
+labelled `protected` in JSON and
+`[PROTECTED — lifeline, Scotty's call only]` in human output. They
+still count in every total; the label exists so the pick-list never
+silently suggests retiring a lifeline.
+
+```bash
+# operator snapshot: a JSON list of {pid, name, swap_kib[, cmdline, user]}
+# records, or an object with a "processes" list of the same
+python3 src/swap_census.py --snapshot census.json [--limit 10] [--json]
+
+# a saved /proc tree from the target host
+python3 src/swap_census.py --proc-root /path/to/proc
+
+# on the target host itself only
+python3 src/swap_census.py --live
+
+python3 src/swap_census.py --snapshot examples/census.json   # CENSUS, exit 0
+```
+
+Exactly one source is required; conflicting/missing source is a usage
+error (exit 2, no verdict line). Verdicts: **CENSUS** exit 0 (including
+the legitimate all-zero-swap census: residents list empty, total 0) /
+**INCOMPLETE** exit 2 (malformed snapshot, duplicate pids, negative
+swap, empty process list, or a proc-root with zero readable entries).
+There is no exit 1 — a census is a measurement, not a refusal; the
+gate owns refusal. Numeric proc entries whose `status` is
+missing/unreadable are skipped and counted in `skipped`; non-numeric
+entries are ignored. Processes with zero swap count in
+`processes_seen` but are excluded from the resident list and the
+groups (groups aggregate resident processes by name). `--json` always
+carries the full resident list and groups; `--limit N` (default 10)
+bounds only the human output. JSON carries no timestamps, so output
+is deterministic.
