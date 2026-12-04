@@ -99,3 +99,59 @@ groups (groups aggregate resident processes by name). `--json` always
 carries the full resident list and groups; `--limit N` (default 10)
 bounds only the human output. JSON carries no timestamps, so output
 is deterministic.
+
+## swap-census `--gate` — census + gate in one pass (TRK-0858)
+
+`--gate` runs the census **and** the heavy-start gate in a single
+invocation, so a REFUSE arrives with its pick-list already attached —
+no second command, and no way to chain past the refusal without seeing
+what is resident. The gate verdict comes from
+`heavy_start_gate.evaluate`, imported by `swap_census.py`; the
+thresholds are never reimplemented in the census, and snapshot
+threshold-override keys are ignored exactly as the gate ignores them
+(they surface in `ignored_keys`).
+
+Gate data comes from **exactly one** source:
+
+- **Embedded** — an object-form census snapshot (`--snapshot`) whose
+  top level also carries gate fields: `mem_available_mib`,
+  `swap_total_mib`, `swap_used_mib` (or `swap_free_mib`), `load1`,
+  optional `job_mib`.
+- **`--gate-file PATH`** — a separate gate snapshot JSON object with
+  the same fields. Usable with any census source (`--snapshot`,
+  `--proc-root`, or `--live`).
+
+Specifying both embedded fields and `--gate-file` is ambiguous, and
+yielding gate data from neither is a gap: both are **INCOMPLETE**
+(exit 2). `--job-mib N` in gate mode sets/overrides `job_mib` in the
+gate data (the operator flag wins, mirroring the gate's own CLI); a
+negative value is INCOMPLETE. `--gate-file` and `--job-mib` require
+`--gate` (usage error, exit 2, no verdict line).
+
+```bash
+python3 src/swap_census.py --snapshot examples/census-gate-refuse.json --gate   # REFUSE, exit 1, pick-list attached
+python3 src/swap_census.py --proc-root /path/to/proc --gate --gate-file gate.json [--job-mib 3072] [--json]
+```
+
+| Combined verdict | Exit | Meaning |
+|---|---|---|
+| PASS | 0 | Gate passes; the census is still reported in full |
+| REFUSE | 1 | ≥1 gate leg trips; each reason is named, census pick-list attached |
+| INCOMPLETE | 2 | Census-side *or* gate-side input missing/unparseable/negative/inconsistent, gate data missing or ambiguous, or the gate module unavailable |
+
+**Incompleteness dominates:** if either side is incomplete the
+combined verdict is INCOMPLETE (exit 2) — even when the gate data
+would have REFUSED and even when the census alone would have been a
+clean CENSUS. An INCOMPLETE is never upgraded to a verdict, the same
+discipline as the settle-check / proof-check siblings.
+
+Human output in gate mode: `VERDICT: PASS` or `VERDICT: REFUSE`, then
+the gate summary line (`swap_used_pct` / `mem_available_mib` /
+`load1`) and one `REFUSE: <reason>` line per gate reason, then the
+census body (without its duplicate `VERDICT: CENSUS` line). JSON
+output in gate mode is
+`{"verdict": "PASS"|"REFUSE", "gate": <evaluate() result>, "census": <census>}`;
+an INCOMPLETE in gate mode prints `VERDICT: INCOMPLETE — <error>` and,
+with `--json`, the INCOMPLETE JSON object. Without `--gate`, behaviour
+is unchanged: embedded gate fields on a snapshot are simply ignored
+and the census reports CENSUS exit 0 as before.
