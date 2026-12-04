@@ -30,6 +30,15 @@ Verdicts: CENSUS exit 0 / INCOMPLETE exit 2. There is no exit 1 — a
 census is a measurement, not a refusal; the gate owns refusal. A census
 where processes were seen but zero swap is resident is a legitimate
 CENSUS (empty resident list, total 0, exit 0).
+
+Gate mode (--gate): run the census AND the heavy-start gate
+(heavy_start_gate.evaluate, imported — thresholds are never
+reimplemented here) in one pass, so a REFUSE comes with its pick-list
+attached. Gate data comes from exactly one source: gate fields embedded
+at the top level of an object-form census snapshot, or a separate
+--gate-file snapshot. Combined verdicts: PASS exit 0 / REFUSE exit 1 /
+INCOMPLETE exit 2 — incompleteness on either side dominates, even over
+a REFUSE.
 """
 import argparse, json, os, sys
 
@@ -90,6 +99,65 @@ def load_snapshot(path):
     except json.JSONDecodeError as e:
         raise Incomplete(f"snapshot is malformed JSON: {e}")
     return parse_snapshot(data)
+
+# --- gate mode (--gate) -------------------------------------------------
+# Gate fields that may be embedded at the top level of an object-form
+# census snapshot, or carried by a --gate-file snapshot. Includes the
+# gate's alias spellings and its ignored threshold-override keys, so an
+# override attempt embedded in a snapshot still surfaces in
+# evaluate()'s ignored_keys instead of vanishing.
+GATE_KEYS = ("mem_available_mib", "MemAvailableMiB", "swap_total_mib",
+             "swap_used_mib", "swap_free_mib", "load1", "load_1",
+             "job_mib", "swap_max_pct", "mem_min_mib", "load1_max",
+             "thresholds")
+
+def load_snapshot_with_raw(path):
+    """Like load_snapshot, but also returns the raw decoded JSON so gate
+    mode can look for embedded gate fields on an object-form snapshot."""
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except OSError as e:
+        raise Incomplete(f"snapshot unreadable: {e}")
+    except json.JSONDecodeError as e:
+        raise Incomplete(f"snapshot is malformed JSON: {e}")
+    records, skipped = parse_snapshot(data)
+    return data, records, skipped
+
+def embedded_gate_data(raw):
+    """Gate fields embedded on an object-form snapshot, or None."""
+    if not isinstance(raw, dict):
+        return None
+    data = {k: raw[k] for k in GATE_KEYS if k in raw}
+    return data if data else None
+
+def load_gate_file(path):
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except OSError as e:
+        raise Incomplete(f"gate-file unreadable: {e}")
+    except json.JSONDecodeError as e:
+        raise Incomplete(f"gate-file is malformed JSON: {e}")
+    if not isinstance(data, dict):
+        raise Incomplete("gate-file must be a JSON object")
+    return data
+
+def run_gate(gate_data):
+    """Evaluate gate_data via heavy_start_gate.evaluate (imported, never
+    reimplemented). Any import failure or gate-side Incomplete becomes
+    this module's Incomplete, so the combined verdict is INCOMPLETE."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    try:
+        import heavy_start_gate
+    except Exception as e:
+        raise Incomplete(f"heavy_start_gate unavailable: {e}")
+    try:
+        return heavy_start_gate.evaluate(gate_data)
+    except heavy_start_gate.Incomplete as e:
+        raise Incomplete(str(e))
 
 def _read_status(path):
     name = None
@@ -213,6 +281,10 @@ def main(argv=None):
     ap.add_argument("--live", action="store_true", help="read this host's /proc (target host only)")
     ap.add_argument("--limit", type=int, default=10, help="top-N for human output (default 10, must be >= 1)")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--gate", action="store_true",
+                    help="also run the heavy-start gate (embedded snapshot fields or --gate-file)")
+    ap.add_argument("--gate-file", help="separate gate snapshot JSON object (gate mode only)")
+    ap.add_argument("--job-mib", type=float, help="job estimate in MiB; overrides job_mib in gate data (gate mode only)")
     args = ap.parse_args(argv)
     sources = sum(bool(x) for x in (args.snapshot, args.proc_root, args.live))
     if sources != 1:
@@ -223,17 +295,58 @@ def main(argv=None):
         ap.print_usage(sys.stderr)
         print("swap-census: --limit must be >= 1", file=sys.stderr)
         return 2
+    if not args.gate and (args.gate_file or args.job_mib is not None):
+        ap.print_usage(sys.stderr)
+        print("swap-census: --gate-file and --job-mib require --gate", file=sys.stderr)
+        return 2
     try:
+        raw = None
         if args.snapshot:
-            records, skipped = load_snapshot(args.snapshot)
+            if args.gate:
+                raw, records, skipped = load_snapshot_with_raw(args.snapshot)
+            else:
+                records, skipped = load_snapshot(args.snapshot)
         else:
             records, skipped = read_proc_root("/proc" if args.live else args.proc_root)
+        census = build_census(records, skipped)
+        gate_result = None
+        if args.gate:
+            embedded = embedded_gate_data(raw)
+            if args.gate_file and embedded is not None:
+                raise Incomplete("gate data ambiguous: both embedded snapshot fields and --gate-file given")
+            if args.gate_file:
+                gate_data = load_gate_file(args.gate_file)
+            elif embedded is not None:
+                gate_data = embedded
+            else:
+                raise Incomplete("gate mode: no gate data (no embedded fields in snapshot and no --gate-file)")
+            if args.job_mib is not None:
+                if args.job_mib < 0:
+                    raise Incomplete("--job-mib is negative")
+                gate_data = dict(gate_data)
+                gate_data["job_mib"] = args.job_mib
+            gate_result = run_gate(gate_data)
     except Incomplete as e:
         print(f"VERDICT: INCOMPLETE — {e}")
         if args.json:
             print(json.dumps({"verdict": "INCOMPLETE", "error": str(e)}))
         return 2
-    census = build_census(records, skipped)
+    if gate_result is not None:
+        if args.json:
+            print(json.dumps({"verdict": gate_result["verdict"],
+                              "gate": gate_result, "census": census}, indent=2))
+        else:
+            lines = [f"VERDICT: {gate_result['verdict']}",
+                     f"swap_used_pct={gate_result['swap_used_pct']} "
+                     f"mem_available_mib={gate_result['mem_available_mib']} "
+                     f"load1={gate_result['load1']}"]
+            for r in gate_result["reasons"]:
+                lines.append(f"REFUSE: {r}")
+            if gate_result["ignored_keys"]:
+                lines.append(f"ignored threshold-override keys: {', '.join(gate_result['ignored_keys'])}")
+            lines.append("\n".join(render_human(census, args.limit).splitlines()[1:]))
+            print("\n".join(lines))
+        return 1 if gate_result["verdict"] == "REFUSE" else 0
     if args.json:
         print(json.dumps(census, indent=2))
     else:
