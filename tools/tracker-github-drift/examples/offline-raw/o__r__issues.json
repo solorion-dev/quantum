@@ -1,0 +1,21 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"ok\": true, \"repo\": \"o/r\", \"issues\": [{\"number\": 101, \"state\": \"open\", \"title\": \"Mirror\", \"body\": \"<!-- tracker:TRK-0001 -->\"}]}"
+    }
+  ],
+  "structuredContent": {
+    "ok": true,
+    "repo": "o/r",
+    "issues": [
+      {
+        "number": 101,
+        "state": "open",
+        "title": "Mirror",
+        "body": "<!-- tracker:TRK-0001 -->"
+      }
+    ]
+  },
+  "isError": false
+}

@@ -1,0 +1,26 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"ok\": true, \"items\": [{\"id\": \"TRK-0001\", \"status\": \"open\", \"links\": [\"https://github.com/o/r/issues/101\"]}, {\"id\": \"TRK-0002\", \"status\": \"done\", \"github_pr\": 102}]}"
+    }
+  ],
+  "structuredContent": {
+    "ok": true,
+    "items": [
+      {
+        "id": "TRK-0001",
+        "status": "open",
+        "links": [
+          "https://github.com/o/r/issues/101"
+        ]
+      },
+      {
+        "id": "TRK-0002",
+        "status": "done",
+        "github_pr": 102
+      }
+    ]
+  },
+  "isError": false
+}
