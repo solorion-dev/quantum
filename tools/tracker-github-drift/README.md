@@ -162,3 +162,107 @@ tracker-github-drift/
     ├── in-sync.json
     └── drift.json
 ```
+
+## Producing the snapshots: `snapshot_producer.py`
+
+The auditor above consumes two operator-produced snapshots and —
+by design — makes no network calls. `snapshot_producer.py` is the
+operator step, automated: it calls the Tritium bridge, assembles
+both snapshots in one pass, and (optionally) runs the auditor on
+the result. It is the producer half of the pair, the way
+`vram_snapshot` pairs with the Nebula VRAM guard: the helper runs
+the external command and emits the snapshot the guard consumes.
+
+### Live mode (default)
+
+```sh
+python3 src/snapshot_producer.py --status done --check
+python3 src/snapshot_producer.py \
+    --tracker-out tracker.json --github-out github.json \
+    --repo solorion-dev/quantum --check
+```
+
+- Calls `quantum_tracker_list` (agent `cooper`; `--status` passes
+  through as the status filter; `--limit` sets the list limit,
+  default 1000, with one automatic escalation if the page comes
+  back exactly full).
+- Discovers repos from tracker records using the auditor's own
+  link parsing (`extract_links`). Only full `owner/repo` refs can
+  be called, so bare `#N` and short `repo#N` refs count as refs
+  found but never trigger a GitHub call. Real Tracker
+  `external_ref` values carry a `gh:` / `github:` prefix
+  (`gh:dsect-net/quantum#59`); the prefix is stripped for
+  discovery only — snapshots pass through unchanged.
+- For each distinct repo, calls `quantum_github_list_issues` and
+  `quantum_github_list_pull_requests` with `state: "all"` and
+  normalizes entries to the auditor's shape (`number`, `kind`
+  issue|pr, `state`, `merged`, `title`, `body`, `repo`).
+- `--repo owner/name` (repeatable) adds repos no tracker record
+  references — required for ORPHAN detection, since an orphan's
+  repo is by definition unreferenced.
+- The bridge CLI path defaults to the fleet bridge
+  (`~/workspace/custom-connectors/custom.legacy-tritium-mcp/bin/mcp.py`);
+  override with `--bridge-cmd` or the `TRACKER_GITHUB_BRIDGE`
+  environment variable. Bridge envelopes are parsed preferring
+  `structuredContent`, falling back to the `content[0].text` JSON.
+- Prints counts: tracker records, github entries, repos covered,
+  refs found. `--check` runs the drift auditor in-process on the
+  produced snapshots and mirrors its exit code (0 IN_SYNC /
+  1 DRIFT).
+
+### Offline mode (replay / testing)
+
+```sh
+python3 src/snapshot_producer.py \
+    --tracker-raw saved/tracker-list.json \
+    --github-raw-dir saved/github/ --check
+```
+
+Reads saved bridge output instead of calling the bridge. The
+tracker file is one saved `quantum_tracker_list` envelope (a bare
+payload or bare list also works). The github dir holds one file
+per repo and kind, named `<owner>__<repo>__issues.json` and
+`<owner>__<repo>__prs.json`, each a saved bridge envelope (or bare
+payload/list). A missing file for a discovered repo is
+INCOMPLETE, never silently skipped. `examples/offline-raw/`
+holds a complete toy set. Offline mode is what makes the producer
+unit-testable and any live run replayable.
+
+### Exit contract
+
+| Exit | Meaning |
+|---|---|
+| 0 | Snapshots written (and, with `--check`, verdict IN_SYNC). |
+| 1 | Only with `--check`: the auditor found DRIFT. |
+| 2 | INCOMPLETE — bridge failure, unparseable bridge output, empty tracker result, a referenced repo whose GitHub listing failed, or a usage error. **Nothing is written**: snapshots are written atomically (temp file + rename) only after every fetch succeeds, so a partial snapshot never masquerades as a complete one. |
+
+### Known scope limit: `no_installation_for_owner`
+
+The Quantum AI App must be installed on a repo's owner before the
+bridge can list its issues/PRs. As of 2026-12-06 it is **not**
+installed on `dsect-net`, so any tracker snapshot referencing
+`dsect-net/*` repos (the legacy refs, e.g. `gh:dsect-net/quantum#59`)
+makes a live run INCOMPLETE (exit 2), naming the repo and the
+`no_installation_for_owner` error verbatim. That is the honest
+result, not a producer bug: the producer surfaces it instead of
+writing a snapshot that would manufacture MISSING findings.
+`solorion-dev` repos list normally. Separately, the bridge's
+tracker list returned at most 200 records per call in the
+2026-12-06 field check and ignored `offset`/`page`/`cursor`
+arguments, so very large tracker exports are bounded by the
+bridge, not by this producer.
+
+### Tests
+
+```sh
+python3 -m unittest discover -s tests   # producer suite: 25 tests
+```
+
+The producer tests inject a fake `run_bridge(tool, args)` callable
+— no test touches the network — and cover envelope parsing
+(structuredContent, content-text fallback, malformed), ref
+extraction parity with the auditor (including `gh:` / `github:`
+prefixes, full URLs, and bare `#N`), issue/PR normalization,
+offline assembly accepted end-to-end by the real drift auditor,
+and the exit-2/no-files contract for bridge failures and
+`no_installation_for_owner` repos.
