@@ -65,8 +65,8 @@ def run_main(tmp, bridge, argv=()):
 class SlicedAssemblyTests(unittest.TestCase):
     def test_multi_status_union(self):
         bridge = MappingBridge({
-            ("open", None): [rec("TRK-0001", "open"),
-                             rec("TRK-0002", "open")],
+            ("in_progress", None): [rec("TRK-0001", "in_progress"),
+                             rec("TRK-0002", "in_progress")],
             ("done", None): [rec("TRK-0003", "done")],
             ("planned", None): [rec("TRK-0004", "planned")],
         })
@@ -82,14 +82,14 @@ class SlicedAssemblyTests(unittest.TestCase):
         self.assertTrue(all("kind" not in c for c in bridge.calls))
         by_status = {s["status"]: s["count"]
                      for s in assembly["slices"]}
-        self.assertEqual(by_status["open"], 2)
+        self.assertEqual(by_status["in_progress"], 2)
         self.assertEqual(by_status["done"], 1)
         self.assertEqual(by_status["planned"], 1)
 
     def test_dedupe_same_record_in_two_slices(self):
-        shared = rec("TRK-0010", "open")
+        shared = rec("TRK-0010", "in_progress")
         bridge = MappingBridge({
-            ("open", None): [shared, rec("TRK-0011", "open")],
+            ("in_progress", None): [shared, rec("TRK-0011", "in_progress")],
             ("done", None): [dict(shared)],
         })
         records, assembly = sp.fetch_tracker_sliced(bridge, cap=CAP)
@@ -100,14 +100,14 @@ class SlicedAssemblyTests(unittest.TestCase):
         self.assertEqual(assembly["duplicates_deduped"], 1)
 
     def test_cap_hit_status_falls_back_to_kind_slices(self):
-        r1 = rec("TRK-0021", "open", kind="task")
-        r2 = rec("TRK-0022", "open", kind="goal")
-        r3 = rec("TRK-0023", "open", kind="bug")
+        r1 = rec("TRK-0021", "in_progress", kind="task")
+        r2 = rec("TRK-0022", "in_progress", kind="goal")
+        r3 = rec("TRK-0023", "in_progress", kind="bug")
         bridge = MappingBridge({
-            ("open", None): [r1, r2, r3],          # exactly cap
-            ("open", "task"): [r1],
-            ("open", "goal"): [r2],
-            ("open", "bug"): [r3],
+            ("in_progress", None): [r1, r2, r3],          # exactly cap
+            ("in_progress", "task"): [r1],
+            ("in_progress", "goal"): [r2],
+            ("in_progress", "bug"): [r3],
         })
         records, assembly = sp.fetch_tracker_sliced(bridge, cap=CAP)
         self.assertEqual({r["id"] for r in records},
@@ -120,28 +120,28 @@ class SlicedAssemblyTests(unittest.TestCase):
         kind_calls = [c for c in bridge.calls if "kind" in c]
         self.assertEqual({c["kind"] for c in kind_calls},
                          set(sp.SLICED_KINDS))
-        self.assertTrue(all(c["status"] == "open" for c in kind_calls))
+        self.assertTrue(all(c["status"] == "in_progress" for c in kind_calls))
 
     def test_cap_hit_leaf_slice_is_incomplete_and_writes_nothing(self):
-        rs = [rec(f"TRK-003{i}", "open", kind="task") for i in range(3)]
+        rs = [rec(f"TRK-003{i}", "in_progress", kind="task") for i in range(3)]
         bridge = MappingBridge({
-            ("open", None): rs,                     # cap -> fall back
-            ("open", "task"): rs,                   # leaf also cap
+            ("in_progress", None): rs,                     # cap -> fall back
+            ("in_progress", "task"): rs,                   # leaf also cap
         })
         with self.assertRaises(sp.ProducerError) as ctx:
             sp.fetch_tracker_sliced(bridge, cap=CAP)
-        self.assertIn("status=open kind=task", str(ctx.exception))
+        self.assertIn("status=in_progress kind=task", str(ctx.exception))
         with tempfile.TemporaryDirectory() as tmp:
             rc, t_out, g_out, out = run_main(tmp, bridge)
             self.assertEqual(rc, 2)
             self.assertIn("INCOMPLETE", out)
-            self.assertIn("status=open kind=task", out)
+            self.assertIn("status=in_progress kind=task", out)
             self.assertFalse(t_out.exists())
             self.assertFalse(g_out.exists())
 
     def test_slice_bridge_failure_is_incomplete_and_writes_nothing(self):
         bridge = MappingBridge(
-            {("open", None): [rec("TRK-0041", "open")]},
+            {("in_progress", None): [rec("TRK-0041", "in_progress")]},
             fail_slices={("done", None)})
         with self.assertRaises(sp.ProducerError) as ctx:
             sp.fetch_tracker_sliced(bridge, cap=CAP)
@@ -155,7 +155,7 @@ class SlicedAssemblyTests(unittest.TestCase):
 
     def test_conflicting_duplicate_is_incomplete_and_writes_nothing(self):
         bridge = MappingBridge({
-            ("open", None): [rec("TRK-0051", "open", title="Original")],
+            ("in_progress", None): [rec("TRK-0051", "in_progress", title="Original")],
             ("done", None): [rec("TRK-0051", "done", title="Changed")],
         })
         with self.assertRaises(sp.ProducerError) as ctx:
@@ -174,14 +174,14 @@ class SlicedAssemblyTests(unittest.TestCase):
 
     def test_sliced_main_reports_assembly_and_writes_snapshot(self):
         bridge = MappingBridge({
-            ("open", None): [rec("TRK-0061", "open")],
+            ("in_progress", None): [rec("TRK-0061", "in_progress")],
             ("done", None): [rec("TRK-0062", "done")],
         })
         with tempfile.TemporaryDirectory() as tmp:
             rc, t_out, g_out, out = run_main(tmp, bridge)
             self.assertEqual(rc, 0)
             self.assertIn("assembly: sliced (cap 3,", out)
-            self.assertIn("assembly slice: status=open count=1", out)
+            self.assertIn("assembly slice: status=in_progress count=1", out)
             self.assertIn("assembly total: 2 records after dedupe", out)
             written = json.loads(t_out.read_text())
             self.assertEqual({r["id"] for r in written},
@@ -241,3 +241,20 @@ class ExplicitStatusUnchangedTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CanonicalStatusVocabularyTests(unittest.TestCase):
+    """Live-bridge vocabulary pin (2026-12-08 field fix): the bridge
+    rejects every non-canonical status with bad_status, so sliced
+    assembly must query exactly the Tracker's canonical seven."""
+
+    def test_sliced_statuses_are_exactly_the_canonical_seven(self):
+        self.assertEqual(
+            set(sp.SLICED_STATUSES),
+            {"backlog", "planned", "in_progress", "blocked",
+             "in_review", "done", "cancelled"})
+
+    def test_no_auditor_legacy_spelling_is_queried(self):
+        for legacy in ("open", "todo", "review", "pending", "closed",
+                       "completed", "canceled"):
+            self.assertNotIn(legacy, sp.SLICED_STATUSES)

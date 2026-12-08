@@ -227,11 +227,15 @@ with no hub changes:
 
 - One `quantum_tracker_list` call per known status, requesting
   exactly `--cap` records (named constant `BRIDGE_CAP`, default
-  200). The status vocabulary is the union of the Tracker's
-  canonical statuses (`backlog`, `planned`, `in_progress`,
-  `blocked`, `in_review`, `done`, `cancelled`) and the auditor's
-  encoded status sets (adding `open`, `todo`, `review`, `pending`,
-  `closed`, `completed`, `canceled`) — 14 statuses.
+  200). The status vocabulary is the Tracker's canonical seven
+  (`backlog`, `planned`, `in_progress`, `blocked`, `in_review`,
+  `done`, `cancelled`) — only those: the live bridge rejects the
+  auditor's legacy spellings (`open`, `todo`, `review`, `pending`,
+  `closed`, `completed`, `canceled`) with `bad_status` (verified
+  2026-12-08 on the first live sliced run), and Tracker records
+  are stored under canonical statuses, so the seven cover the
+  whole live Tracker. The legacy spellings remain auditor-side,
+  for offline snapshots only.
 - A status slice returning exactly the cap may be truncated, so it
   is discarded and re-queried as one slice per kind (the Tracker's
   canonical kinds: `goal`, `issue`, `task`, `decision`,
