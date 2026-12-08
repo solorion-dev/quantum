@@ -89,18 +89,19 @@ DEFAULT_LIMIT = 1000
 # bridge cap ever changes.
 BRIDGE_CAP = 200
 
-# Status vocabulary for sliced assembly: the Tracker's canonical
-# statuses (tracker.py STATUSES: backlog, planned, in_progress,
-# blocked, in_review, done, cancelled) UNION the status sets the
-# drift auditor already encodes (DONE_STATUSES / OPEN_STATUSES in
-# tracker_github_drift.py, which add the legacy spellings open,
-# todo, review, pending, closed, completed and canceled).  Slicing
-# only the canonical set would miss legacy-status records; slicing
-# only the auditor set would miss backlog / planned records.
-SLICED_STATUSES = tuple(sorted(
-    {"backlog", "planned", "in_progress", "blocked", "in_review",
-     "done", "cancelled"}
-    | drift.DONE_STATUSES | drift.OPEN_STATUSES))
+# Status vocabulary for sliced assembly: ONLY the Tracker's
+# canonical statuses (tracker.py STATUSES).  The drift auditor
+# also encodes legacy spellings (open, todo, review, pending,
+# closed, completed, canceled in DONE_STATUSES / OPEN_STATUSES),
+# but those exist only in offline snapshots: the live bridge
+# REJECTS them — verified 2026-12-08, the first live sliced run
+# failed at slice status=canceled with "bad_status — status must
+# be one of: backlog, planned, in_progress, blocked, in_review,
+# done, cancelled".  Tracker records are stored under canonical
+# statuses, so the canonical seven cover the whole live Tracker;
+# querying an alias would make every live sliced run INCOMPLETE.
+SLICED_STATUSES = ("backlog", "planned", "in_progress", "blocked",
+                   "in_review", "done", "cancelled")
 
 # Kind vocabulary for the per-kind fallback slices: the Tracker's
 # canonical kinds (tracker.py KINDS).
