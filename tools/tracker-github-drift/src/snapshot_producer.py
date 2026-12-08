@@ -15,6 +15,15 @@ Two modes:
   the Tracker snapshot, then ``quantum_github_list_issues`` +
   ``quantum_github_list_pull_requests`` (state "all") for every
   repo referenced by a tracker record, plus any ``--repo`` extras.
+  Without an explicit ``--status`` filter the Tracker snapshot is
+  assembled by SLICED ASSEMBLY (see ``fetch_tracker_sliced``): the
+  bridge caps ``quantum_tracker_list`` at ``BRIDGE_CAP`` records
+  per call and ignores offset/page/cursor, so one unfiltered call
+  would silently truncate a larger Tracker.  The producer instead
+  queries one slice per known status, falls back to per-kind
+  slices for a status slice that returns exactly the cap, unions
+  the slices and dedupes by tracker id.  An explicit ``--status``
+  keeps the original single-call behaviour exactly.
 * OFFLINE (``--tracker-raw FILE --github-raw-dir DIR``): read saved
   bridge output files and assemble identical snapshots.  The tracker
   file is one saved ``quantum_tracker_list`` bridge envelope (or a
@@ -37,7 +46,10 @@ Exit contract:
 * 2 — INCOMPLETE: any bridge failure, unparseable bridge output,
   empty tracker result, a referenced repo whose GitHub listing
   failed (including the known ``no_installation_for_owner`` for
-  owners the Quantum AI App is not installed on), or a usage error.
+  owners the Quantum AI App is not installed on), a sliced assembly
+  that cannot prove completeness (a leaf slice returning exactly
+  the bridge cap, a failed slice, or two slices disagreeing on the
+  content of the same tracker id), or a usage error.
   On INCOMPLETE nothing is written — no partial snapshots.
 
 Repo discovery reuses the drift auditor's own link parsing
@@ -68,6 +80,32 @@ DEFAULT_BRIDGE = (
     "~/workspace/custom-connectors/custom.legacy-tritium-mcp/bin/mcp.py")
 AGENT = "cooper"
 DEFAULT_LIMIT = 1000
+
+# The bridge's quantum_tracker_list hard cap per call (observed live
+# 2026-12-06: it returns at most 200 records and ignores the limit /
+# offset / page / cursor arguments beyond that).  Sliced assembly
+# requests exactly this many per slice and treats a slice returning
+# exactly the cap as possibly truncated.  Override with --cap if the
+# bridge cap ever changes.
+BRIDGE_CAP = 200
+
+# Status vocabulary for sliced assembly: the Tracker's canonical
+# statuses (tracker.py STATUSES: backlog, planned, in_progress,
+# blocked, in_review, done, cancelled) UNION the status sets the
+# drift auditor already encodes (DONE_STATUSES / OPEN_STATUSES in
+# tracker_github_drift.py, which add the legacy spellings open,
+# todo, review, pending, closed, completed and canceled).  Slicing
+# only the canonical set would miss legacy-status records; slicing
+# only the auditor set would miss backlog / planned records.
+SLICED_STATUSES = tuple(sorted(
+    {"backlog", "planned", "in_progress", "blocked", "in_review",
+     "done", "cancelled"}
+    | drift.DONE_STATUSES | drift.OPEN_STATUSES))
+
+# Kind vocabulary for the per-kind fallback slices: the Tracker's
+# canonical kinds (tracker.py KINDS).
+SLICED_KINDS = ("goal", "issue", "task", "decision", "milestone",
+                "bug", "note")
 
 
 class ProducerError(Exception):
@@ -201,6 +239,116 @@ def fetch_tracker(run_bridge, status=None, limit=DEFAULT_LIMIT) -> list:
         raise ProducerError("quantum_tracker_list returned zero records "
                             "(empty tracker result)")
     return items
+
+
+# ------------------------------------------------------- sliced assembly
+
+def _slice_label(status, kind=None) -> str:
+    if kind is None:
+        return f"status={status}"
+    return f"status={status} kind={kind}"
+
+
+def _fetch_slice(run_bridge, status, kind, cap, label) -> list:
+    """One quantum_tracker_list slice; any failure names the slice."""
+    args = {"agent": AGENT, "limit": cap, "status": status}
+    if kind is not None:
+        args["kind"] = kind
+    try:
+        payload = check_payload(run_bridge("quantum_tracker_list", args),
+                                "quantum_tracker_list")
+        return payload_list(payload, ("items", "records", "results"),
+                            "quantum_tracker_list")
+    except ProducerError as exc:
+        raise ProducerError(
+            f"sliced assembly failed at slice {label}: {exc}") from exc
+
+
+def fetch_tracker_sliced(run_bridge, cap=BRIDGE_CAP,
+                         statuses=SLICED_STATUSES, kinds=SLICED_KINDS):
+    """Assemble the full Tracker by sliced assembly.
+
+    Returns (records, assembly) where assembly is a report dict:
+    {mode, cap, slices: [{label, status, kind, count, hit_cap}],
+    total_records, duplicates_deduped, any_slice_hit_cap}.
+
+    One slice per status; a status slice returning >= cap records
+    is discarded and re-queried as one slice per kind; a kind
+    (leaf) slice returning >= cap, any slice failure, a record
+    without a usable id, or the same id with conflicting content
+    in two slices all raise ProducerError (INCOMPLETE) — the
+    assembly never returns a snapshot it cannot prove complete.
+    Identical duplicates across slices are deduped (first wins).
+    """
+    if cap < 1:
+        raise ProducerError(f"sliced assembly cap must be >= 1 ({cap})")
+    slices: list[dict] = []
+    by_id: dict[str, dict] = {}
+    origin: dict[str, str] = {}
+    order: list[str] = []
+    duplicates = 0
+
+    def add(items, label):
+        nonlocal duplicates
+        for record in items:
+            rid = record.get("id") if isinstance(record, dict) else None
+            if not isinstance(rid, str) or not rid.strip():
+                raise ProducerError(
+                    f"sliced assembly cannot dedupe a record without "
+                    f"an id in slice {label}: {record!r:.120}")
+            if rid not in by_id:
+                by_id[rid] = record
+                origin[rid] = label
+                order.append(rid)
+                continue
+            if json.dumps(by_id[rid], sort_keys=True) != json.dumps(
+                    record, sort_keys=True):
+                raise ProducerError(
+                    f"sliced assembly found conflicting content for "
+                    f"{rid}: slice {origin[rid]} disagrees with "
+                    f"slice {label}")
+            duplicates += 1
+
+    for status in statuses:
+        label = _slice_label(status)
+        items = _fetch_slice(run_bridge, status, None, cap, label)
+        hit_cap = len(items) >= cap
+        slices.append({"label": label, "status": status, "kind": None,
+                       "count": len(items), "hit_cap": hit_cap})
+        if not hit_cap:
+            add(items, label)
+            continue
+        # Status slice may be truncated: re-slice it by kind.  The
+        # capped parent slice itself is NOT trusted into the union.
+        for kind in kinds:
+            klabel = _slice_label(status, kind)
+            kitems = _fetch_slice(run_bridge, status, kind, cap, klabel)
+            khit = len(kitems) >= cap
+            slices.append({"label": klabel, "status": status,
+                           "kind": kind, "count": len(kitems),
+                           "hit_cap": khit})
+            if khit:
+                raise ProducerError(
+                    f"sliced assembly incomplete: leaf slice {klabel} "
+                    f"returned {len(kitems)} records at cap {cap}; "
+                    f"the slice may be truncated and cannot be "
+                    f"sliced further")
+            add(kitems, klabel)
+
+    records = [by_id[rid] for rid in order]
+    if not records:
+        raise ProducerError(
+            "sliced assembly returned zero records (empty tracker "
+            "result)")
+    assembly = {
+        "mode": "sliced",
+        "cap": cap,
+        "slices": slices,
+        "total_records": len(records),
+        "duplicates_deduped": duplicates,
+        "any_slice_hit_cap": any(s["hit_cap"] for s in slices),
+    }
+    return records, assembly
 
 
 _PREFIXES = ("gh:", "github:")
@@ -339,17 +487,42 @@ def write_atomic(path: Path, data) -> None:
     os.replace(tmp, path)
 
 
-def produce(run_bridge=None, *, status=None, limit=DEFAULT_LIMIT,
-            extra_repos=(), tracker_raw=None, github_raw_dir=None):
-    """Assemble (tracker_records, github_entries, repos, refs)."""
+def _produce_full(run_bridge=None, *, status=None, limit=DEFAULT_LIMIT,
+                  cap=BRIDGE_CAP, extra_repos=(), tracker_raw=None,
+                  github_raw_dir=None):
+    """Assemble (tracker, github, repos, refs, assembly|None).
+
+    Live mode with an explicit status uses the original single-call
+    fetch_tracker exactly; live mode without one uses sliced
+    assembly and returns its assembly report.  Offline mode never
+    slices (assembly is None).
+    """
     if tracker_raw is not None:
-        return assemble_offline(Path(tracker_raw), Path(github_raw_dir),
-                                extra_repos)
+        tracker_records, github_entries, repos, refs = assemble_offline(
+            Path(tracker_raw), Path(github_raw_dir), extra_repos)
+        return tracker_records, github_entries, repos, refs, None
     if run_bridge is None:
         raise ProducerError("live mode requires a bridge runner")
-    tracker_records = fetch_tracker(run_bridge, status=status, limit=limit)
+    assembly = None
+    if status:
+        tracker_records = fetch_tracker(run_bridge, status=status,
+                                        limit=limit)
+    else:
+        tracker_records, assembly = fetch_tracker_sliced(
+            run_bridge, cap=cap)
     repos, refs = discover_repos(tracker_records, extra_repos)
     github_entries = fetch_github(run_bridge, repos)
+    return tracker_records, github_entries, repos, refs, assembly
+
+
+def produce(run_bridge=None, *, status=None, limit=DEFAULT_LIMIT,
+            cap=BRIDGE_CAP, extra_repos=(), tracker_raw=None,
+            github_raw_dir=None):
+    """Assemble (tracker_records, github_entries, repos, refs)."""
+    tracker_records, github_entries, repos, refs, _assembly = \
+        _produce_full(run_bridge, status=status, limit=limit, cap=cap,
+                      extra_repos=extra_repos, tracker_raw=tracker_raw,
+                      github_raw_dir=github_raw_dir)
     return tracker_records, github_entries, repos, refs
 
 
@@ -367,7 +540,11 @@ def main(argv=None, run_bridge=None) -> int:
     parser.add_argument("--status", default=None,
                         help="tracker status filter passthrough")
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT,
-                        help="tracker list limit (default 1000)")
+                        help="tracker list limit (default 1000; "
+                             "explicit --status mode only)")
+    parser.add_argument("--cap", type=int, default=BRIDGE_CAP,
+                        help="bridge per-call record cap used by "
+                             "sliced assembly (default 200)")
     parser.add_argument("--repo", action="append", default=[],
                         metavar="OWNER/NAME",
                         help="extra repo to include even if no tracker "
@@ -389,16 +566,19 @@ def main(argv=None, run_bridge=None) -> int:
                      "together")
     if args.limit < 1:
         parser.error("--limit must be >= 1")
+    if args.cap < 1:
+        parser.error("--cap must be >= 1")
 
     if run_bridge is None and not offline:
         run_bridge = make_bridge_runner(args.bridge_cmd)
 
     try:
-        tracker_records, github_entries, repos, refs = produce(
-            run_bridge, status=args.status, limit=args.limit,
-            extra_repos=args.repo,
-            tracker_raw=args.tracker_raw,
-            github_raw_dir=args.github_raw_dir)
+        tracker_records, github_entries, repos, refs, assembly = \
+            _produce_full(
+                run_bridge, status=args.status, limit=args.limit,
+                cap=args.cap, extra_repos=args.repo,
+                tracker_raw=args.tracker_raw,
+                github_raw_dir=args.github_raw_dir)
     except ProducerError as exc:
         print(f"INCOMPLETE: {exc}")
         print("no snapshots written")
@@ -407,6 +587,17 @@ def main(argv=None, run_bridge=None) -> int:
     write_atomic(Path(args.tracker_out), tracker_records)
     write_atomic(Path(args.github_out), github_entries)
     print(f"tracker records: {len(tracker_records)}")
+    if assembly is not None:
+        print(f"assembly: sliced (cap {assembly['cap']}, "
+              f"{len(assembly['slices'])} slices)")
+        for sl in assembly["slices"]:
+            print(f"assembly slice: {sl['label']} count={sl['count']}"
+                  + (" (hit cap)" if sl["hit_cap"] else ""))
+        print(f"assembly total: {assembly['total_records']} records "
+              f"after dedupe "
+              f"({assembly['duplicates_deduped']} duplicates deduped, "
+              f"any slice hit cap: "
+              f"{'yes' if assembly['any_slice_hit_cap'] else 'no'})")
     print(f"github entries: {len(github_entries)}")
     print(f"repos covered: {len(repos)}"
           + (f" ({', '.join(repos)})" if repos else ""))
