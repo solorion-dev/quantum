@@ -155,12 +155,16 @@ the shipped examples.
 tracker-github-drift/
 ├── README.md
 ├── src/
-│   └── tracker_github_drift.py
+│   ├── tracker_github_drift.py
+│   └── snapshot_producer.py
 ├── tests/
-│   └── test_tracker_github_drift.py
+│   ├── test_tracker_github_drift.py
+│   ├── test_snapshot_producer.py
+│   └── test_snapshot_producer_sliced.py
 └── examples/
     ├── in-sync.json
-    └── drift.json
+    ├── drift.json
+    └── offline-raw/
 ```
 
 ## Producing the snapshots: `snapshot_producer.py`
@@ -182,10 +186,12 @@ python3 src/snapshot_producer.py \
     --repo solorion-dev/quantum --check
 ```
 
-- Calls `quantum_tracker_list` (agent `cooper`; `--status` passes
-  through as the status filter; `--limit` sets the list limit,
-  default 1000, with one automatic escalation if the page comes
-  back exactly full).
+- Calls `quantum_tracker_list` (agent `cooper`). With an explicit
+  `--status`, that is a single call exactly as before (`--limit`
+  sets the list limit, default 1000, with one automatic escalation
+  if the page comes back exactly full). Without `--status`, the
+  Tracker snapshot is built by **sliced assembly** — see the next
+  section.
 - Discovers repos from tracker records using the auditor's own
   link parsing (`extract_links`). Only full `owner/repo` refs can
   be called, so bare `#N` and short `repo#N` refs count as refs
@@ -209,6 +215,42 @@ python3 src/snapshot_producer.py \
   refs found. `--check` runs the drift auditor in-process on the
   produced snapshots and mirrors its exit code (0 IN_SYNC /
   1 DRIFT).
+
+### Sliced assembly (live mode, no `--status`)
+
+The bridge's `quantum_tracker_list` returned at most 200 records
+per call in the 2026-12-06 field check and ignored
+`offset`/`page`/`cursor` arguments, so a single unfiltered call
+silently truncates any Tracker larger than the cap. Sliced
+assembly (added 2026-12-08, TRK-0864) works around that fleet-side,
+with no hub changes:
+
+- One `quantum_tracker_list` call per known status, requesting
+  exactly `--cap` records (named constant `BRIDGE_CAP`, default
+  200). The status vocabulary is the union of the Tracker's
+  canonical statuses (`backlog`, `planned`, `in_progress`,
+  `blocked`, `in_review`, `done`, `cancelled`) and the auditor's
+  encoded status sets (adding `open`, `todo`, `review`, `pending`,
+  `closed`, `completed`, `canceled`) — 14 statuses.
+- A status slice returning exactly the cap may be truncated, so it
+  is discarded and re-queried as one slice per kind (the Tracker's
+  canonical kinds: `goal`, `issue`, `task`, `decision`,
+  `milestone`, `bug`, `note`).
+- The slices are unioned and deduped by tracker id. An identical
+  record appearing in two slices is deduped; the same id with
+  conflicting content is INCOMPLETE.
+- INCOMPLETE (exit 2, nothing written) if: a kind (leaf) slice
+  also returns exactly the cap, any slice's bridge call fails
+  (the error names the slice, e.g. `status=done kind=task`), a
+  record carries no usable id, or a conflicting duplicate appears.
+  A sliced assembly that cannot prove completeness never writes
+  a silently truncated snapshot.
+- The report gains additive assembly lines only in this mode:
+  one `assembly slice: status=… count=…` line per slice queried,
+  plus `assembly total: N records after dedupe (D duplicates
+  deduped, any slice hit cap: yes|no)`. All pre-existing report
+  lines and snapshot shapes are unchanged, and explicit
+  `--status` runs print no assembly lines.
 
 ### Offline mode (replay / testing)
 
@@ -234,7 +276,7 @@ unit-testable and any live run replayable.
 |---|---|
 | 0 | Snapshots written (and, with `--check`, verdict IN_SYNC). |
 | 1 | Only with `--check`: the auditor found DRIFT. |
-| 2 | INCOMPLETE — bridge failure, unparseable bridge output, empty tracker result, a referenced repo whose GitHub listing failed, or a usage error. **Nothing is written**: snapshots are written atomically (temp file + rename) only after every fetch succeeds, so a partial snapshot never masquerades as a complete one. |
+| 2 | INCOMPLETE — bridge failure, unparseable bridge output, empty tracker result, a referenced repo whose GitHub listing failed, a sliced assembly that cannot prove completeness (cap-hit leaf slice, failed slice, conflicting duplicate), or a usage error. **Nothing is written**: snapshots are written atomically (temp file + rename) only after every fetch succeeds, so a partial snapshot never masquerades as a complete one. |
 
 ### Known scope limit: `no_installation_for_owner`
 
@@ -249,13 +291,15 @@ writing a snapshot that would manufacture MISSING findings.
 `solorion-dev` repos list normally. Separately, the bridge's
 tracker list returned at most 200 records per call in the
 2026-12-06 field check and ignored `offset`/`page`/`cursor`
-arguments, so very large tracker exports are bounded by the
-bridge, not by this producer.
+arguments. Unfiltered live runs are no longer bounded by that
+cap — sliced assembly (above) pages by status/kind instead —
+but a status+kind leaf slice larger than the cap still cannot
+be proven complete and honestly exits INCOMPLETE.
 
 ### Tests
 
 ```sh
-python3 -m unittest discover -s tests   # producer suite: 25 tests
+python3 -m unittest discover -s tests   # full suite: 74 tests
 ```
 
 The producer tests inject a fake `run_bridge(tool, args)` callable
@@ -265,4 +309,10 @@ extraction parity with the auditor (including `gh:` / `github:`
 prefixes, full URLs, and bare `#N`), issue/PR normalization,
 offline assembly accepted end-to-end by the real drift auditor,
 and the exit-2/no-files contract for bridge failures and
-`no_installation_for_owner` repos.
+`no_installation_for_owner` repos. The sliced-assembly tests
+(`test_snapshot_producer_sliced.py`, 11 tests, using a small
+`--cap` so no test manufactures 200 records) cover the
+multi-status union, cross-slice dedupe, the cap-hit status →
+kind-slice fallback, cap-hit leaf / slice-failure / conflicting-
+duplicate INCOMPLETE with nothing written, and the explicit
+`--status` path remaining a single unchanged call.
