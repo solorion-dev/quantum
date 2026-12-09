@@ -43,7 +43,8 @@ carrying the list under a wrapper key:
   Only `id` is required. Link sources are `links` (strings, or
   objects with `kind` / `url` / `external_ref` fields),
   `external_ref`, `github_issue`, and `github_pr`. Link strings may
-  be full GitHub URLs, `owner/repo#N`, `repo#N`, or bare `#N`.
+  be full GitHub URLs, `gh:owner/repo#N` / `github:owner/repo#N`,
+  `owner/repo#N`, `repo#N`, or bare `#N`.
 
 - **GitHub snapshot** (`--github`): list, or object with `items`,
   `issues`, `pulls`, or `results`. Each entry:
@@ -74,6 +75,19 @@ carrying the list under a wrapper key:
   full name by its last segment). If the GitHub entry carries no repo
   field, a number+kind match is accepted.
 
+**Repo fidelity:** a ref that names a repo binds to that repo. This
+includes the prefixed forms real Tracker records carry —
+`gh:owner/repo#N` and `github:owner/repo#N` are full-repo refs, not
+bare refs: the prefix is stripped, the repo is carried through
+matching, and such a ref matches **only** a GitHub entry from that
+same repo (a same-number entry from a different repo does not
+satisfy it — the ref reports `MISSING`). A genuinely bare `#N` ref
+(no repo anywhere in the ref) keeps the looser behaviour and
+matches a same-number entry in any repo. Correspondingly, the
+GitHub snapshot's duplicate check is repo-aware: the same
+number+kind in two different repos are two different items, not a
+duplicate.
+
 ## Checks
 
 | Class | Meaning |
@@ -89,7 +103,7 @@ carrying the list under a wrapper key:
 |---|---|---|
 | `IN_SYNC` | 0 | Both snapshots read; no findings. |
 | `DRIFT` | 1 | At least one finding. |
-| `INCOMPLETE` | 2 | A snapshot is missing/unreadable/unparseable, either snapshot is empty (zero records), duplicate tracker ids, duplicate (number, kind) pairs in the GitHub snapshot, a tracker record without an id, or a GitHub entry without a number. |
+| `INCOMPLETE` | 2 | A snapshot is missing/unreadable/unparseable, either snapshot is empty (zero records), duplicate tracker ids, duplicate (repo, number, kind) pairs in the GitHub snapshot, a tracker record without an id, or a GitHub entry without a number. |
 
 `INCOMPLETE` dominates: it is never reported as `IN_SYNC`. Usage
 errors (missing CLI arguments) also exit 2, via argparse, but print
