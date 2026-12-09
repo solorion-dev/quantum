@@ -50,7 +50,10 @@ A tracker link yields ``(repo, number, kind_hint)``:
   field (``repo`` / ``full_name``), when present, agrees; a short
   repo name (``quantum#123``) agrees with a full name by its last
   segment.  When the GitHub entry carries no repo field, a
-  number+kind match is accepted.
+  number+kind match is accepted.  A leading ``gh:`` / ``github:``
+  prefix (``gh:owner/repo#123``, ``github:owner/repo#123``) is a
+  full-repo ref like any other: the prefix is stripped and the
+  repo is carried through matching — it is NOT a bare ref.
 * a bare ``#123`` ref (no repo) matches by number+kind regardless
   of repo.
 * kind: ``github_issue`` -> issue, ``github_pr`` -> pr, a URL path
@@ -82,8 +85,10 @@ Verdicts / exit codes:
 * 1 DRIFT — at least one finding.
 * 2 INCOMPLETE — a snapshot is missing/unreadable/unparseable,
   either snapshot is empty (zero records), duplicate tracker ids,
-  duplicate (number, kind) pairs in the GitHub snapshot, a tracker
-  record without an id, or a GitHub entry without a number.
+  duplicate (repo, number, kind) pairs in the GitHub snapshot (the
+  same number+kind in different repos are different items), a
+  tracker record without an id, or a GitHub entry without a
+  number.
   INCOMPLETE dominates: it never reads as IN_SYNC.  Argparse usage
   errors also exit 2 but print NO verdict line.
 
@@ -152,6 +157,18 @@ def parse_link_text(text, kind_hint=None):
     if not isinstance(text, str):
         return None
     s = text.strip()
+    if not s:
+        return None
+    # A leading ``gh:`` / ``github:`` scheme prefix (the form real
+    # Tracker external_ref values carry, e.g. ``gh:owner/repo#59``)
+    # names the same link as the unprefixed ref: strip it so the
+    # repo survives parsing instead of the string falling through
+    # to the bare ``#N`` hash search and losing its repo.
+    low = s.lower()
+    for prefix in ("gh:", "github:"):
+        if low.startswith(prefix):
+            s = s[len(prefix):].strip()
+            break
     if not s:
         return None
     m = _URL_RE.search(s)
@@ -359,12 +376,20 @@ def audit(tracker_records, github_entries):
         if num is None:
             errors.append(f"github entry without a number: {entry!r:.120}")
             continue
-        key = (num, entry_kind(entry))
+        # Repo-aware: the same number+kind in two different repos
+        # are two different items, not a duplicate; only entries
+        # for the same repo (or both carrying no repo) collide.
+        gh_repo = entry_repo(entry)
+        key = (gh_repo.lower() if gh_repo else None, num,
+               entry_kind(entry))
         if key in gh_keys:
             dup_gh.add(key)
         gh_keys.add(key)
     if dup_gh:
-        named = ", ".join(f"#{n} ({k})" for n, k in sorted(dup_gh))
+        named = ", ".join(
+            f"#{n} ({k})" + (f" in {r}" if r else "")
+            for r, n, k in sorted(dup_gh, key=lambda c: (c[1], c[2],
+                                                         str(c[0]))))
         errors.append(f"duplicate github entries: {named}")
 
     if not tracker_records:
