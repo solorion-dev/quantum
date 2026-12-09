@@ -54,12 +54,14 @@ Exit contract:
 
 Repo discovery reuses the drift auditor's own link parsing
 (``extract_links`` / ``parse_link_text`` imported from the sibling
-``tracker_github_drift.py``).  One producer-only addition: real
-Tracker ``external_ref`` values carry a ``gh:`` / ``github:``
-prefix (e.g. ``gh:dsect-net/quantum#59``); the drift parser treats
-such a string as a bare ``#N`` ref, so for DISCOVERY ONLY the
-producer strips that prefix before parsing.  Snapshots themselves
-are passed through unchanged, so drift matching is unaffected.
+``tracker_github_drift.py``).  Real Tracker ``external_ref``
+values carry a ``gh:`` / ``github:`` prefix (e.g.
+``gh:dsect-net/quantum#59``).  The drift parser now strips that
+prefix itself and carries the repo through matching; the producer
+still strips it before its discovery parse as well — redundant
+but harmless, and it keeps discovery behaviour identical for
+snapshots produced before the parser fix.  Snapshots themselves
+are passed through unchanged.
 Bare ``#N`` refs and short ``repo#N`` refs name no callable
 owner/repo and never trigger discovery on their own.
 """
