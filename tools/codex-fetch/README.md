@@ -66,17 +66,39 @@ python3 src/codex_fetch.py <codex-path> -o out --transport base64
 Exit codes: `0` fetched and verified · `1` verification failed on every
 transport · `2` usage/transport error.
 
+## Watch canary
+
+`src/codex_fetch_watch.py` (TRK-0863) periodically spot-checks canonical
+Codex files listed in a watch manifest (expected sha256 + byte size per
+file), reusing the verified-fetch machinery above — both paging dialects
+plus the base64 fallback — so it doubles as a canary for hub paging
+regressions.
+
+```bash
+python3 src/codex_fetch_watch.py --manifest examples/watch-manifest.example.json [--json] [--chunk-lines 25]
+```
+
+Verdicts: `0` ALL MATCH (every file fetched verified and its live oracle
+equals the manifest) · `1` ALERT (a file's oracle changed unexpectedly,
+or a file failed verification on both transports) · `2` INCOMPLETE
+(manifest missing/unparseable/empty, usage error, or no transport could
+run). A single-transport failure recovered by the other transport is not
+an alert; it is reported per-file (`recovered: true`).
+
 ## Tests
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-17 tests: single/multi-chunk reassembly (trailing newline present/absent,
-chunk size 1, exact chunk multiples, unicode + blank lines, empty file,
-exact-slice transports, **both offset dialects**), corruption detection,
-mid-fetch oracle change, paged→base64 fallback, all-transports-fail
-diagnostics, path validation, atomic write.
+25 tests: 17 fetch tests — single/multi-chunk reassembly (trailing newline
+present/absent, chunk size 1, exact chunk multiples, unicode + blank lines,
+empty file, exact-slice transports, **both offset dialects**), corruption
+detection, mid-fetch oracle change, paged→base64 fallback,
+all-transports-fail diagnostics, path validation, atomic write — plus 8
+watch-canary tests (`test_codex_fetch_watch.py`, fake transports only):
+all-match, sha-change and both-transports-fail alerts, single-transport
+recovery, and missing/unparseable/empty manifest handling.
 
 ## Live verification (2026-10-19)
 
