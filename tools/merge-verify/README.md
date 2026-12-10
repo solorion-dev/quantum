@@ -249,3 +249,41 @@ python3 -m pytest tests/ -q   # 36 tests (16 v1 + 20 v2):
                               # config_source="package.json" and
                               # discovered fail = FAILED
 ```
+
+## post-merge-check — merge-verify + blob-guard, one verdict (Dec 10, 2026, TRK-0870)
+
+`src/post_merge_check.py` runs this tool and `tools/blob-guard` over the
+same checkout, unchanged, and combines their verdicts. It exists because
+each check alone has a proven blind spot: a tree can pass its suite while
+a file no test imports sits as a whole-file base64 blob (the Nov 25, 2026
+PR #380 defect — four wrapped files on `main`, hash comparisons matching
+the encoded payload), and plain files prove nothing about whether the
+merged tree runs.
+
+```bash
+# whole tree (blob-guard decides text extensions / skipped dirs)
+python3 src/post_merge_check.py --repo /path/to/repo --expect-head <merged-tip>
+
+# only what changed, e.g. a PR branch or a merge's own diff
+python3 src/post_merge_check.py --repo /path/to/repo --changed-from origin/main
+python3 src/post_merge_check.py --repo /path/to/repo --json   # both tool results nested
+```
+
+All merge-verify flags pass through (`--config`, `--expect-head`,
+`--expect-ancestor`, `--no-auto-discover`), as does blob-guard's `--allow`.
+Blob-guard runs first, on the tree as checked out. Changed-files mode
+(`git diff --diff-filter=ACMRT REF HEAD`, read from the working tree) does
+not vouch for pre-existing files, and the report names the scope that ran;
+zero changed files is INCOMPLETE.
+
+Precedence: **FAILED (1)** when a definite failure was observed —
+merge-verify FAILED, blob-guard WRAPPED, or wrapped files named even inside
+a blob-guard INCOMPLETE — and a definite failure wins over any INCOMPLETE
+alongside it (still listed). **INCOMPLETE (2)** when no failure is proven
+but a verdict is impossible: either tool INCOMPLETE, a tool missing,
+unparseable or self-contradictory tool output, or a failed diff; it
+dominates a pass. **VERIFIED (0)** only for merge-verify VERIFIED *and*
+blob-guard CLEAN. Tests: `tests/test_post_merge_check.py` (20 — the
+precedence table plus real temp git repos, including the planted
+unimported wrapped file blocking a passing suite). Runnable example:
+`post-merge-check.example.sh`.
