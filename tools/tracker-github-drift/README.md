@@ -173,6 +173,7 @@ tracker-github-drift/
 │   └── snapshot_producer.py
 ├── tests/
 │   ├── test_tracker_github_drift.py
+│   ├── test_repo_fidelity.py
 │   ├── test_snapshot_producer.py
 │   └── test_snapshot_producer_sliced.py
 └── examples/
@@ -317,7 +318,7 @@ be proven complete and honestly exits INCOMPLETE.
 ### Tests
 
 ```sh
-python3 -m unittest discover -s tests   # full suite: 74 tests
+python3 -m unittest discover -s tests   # full suite: 85 tests
 ```
 
 The producer tests inject a fake `run_bridge(tool, args)` callable
@@ -328,9 +329,12 @@ prefixes, full URLs, and bare `#N`), issue/PR normalization,
 offline assembly accepted end-to-end by the real drift auditor,
 and the exit-2/no-files contract for bridge failures and
 `no_installation_for_owner` repos. The sliced-assembly tests
-(`test_snapshot_producer_sliced.py`, 11 tests, using a small
+(`test_snapshot_producer_sliced.py`, 13 tests, using a small
 `--cap` so no test manufactures 200 records) cover the
 multi-status union, cross-slice dedupe, the cap-hit status →
 kind-slice fallback, cap-hit leaf / slice-failure / conflicting-
-duplicate INCOMPLETE with nothing written, and the explicit
-`--status` path remaining a single unchanged call.
+duplicate INCOMPLETE with nothing written, the explicit
+`--status` path remaining a single unchanged call, and the sliced
+status vocabulary pinned to the bridge's canonical seven. The
+repo-fidelity tests (`test_repo_fidelity.py`, 9 tests) pin the
+`gh:` / `github:` full-repo ref matching described above.
