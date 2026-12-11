@@ -1,0 +1,20 @@
+{
+  "verdict": "VERIFIED",
+  "exit_code": 0,
+  "repo": "/example/merged-tree",
+  "scope": "whole-tree",
+  "changed_files": null,
+  "failures": [],
+  "incomplete_reasons": [],
+  "claim_id": "example-works",
+  "checked_at": "2026-11-03T11:45:00+00:00",
+  "merge_verify": {
+    "verdict": "VERIFIED", "exit_code": 0, "repo": "/example/merged-tree",
+    "head": "abc1234", "expect_head_ok": true, "expect_ancestor_ok": null,
+    "tree_clean_before": true, "tree_clean_after": true,
+    "checks": [{"name": "test", "exit_code": 0, "duration_s": 1.0,
+                "timed_out": false, "tail": ""}],
+    "errors": [], "config_source": "file", "discovered": []
+  },
+  "blob_guard": {"verdict": "CLEAN", "scanned": 8, "wrapped": []}
+}
