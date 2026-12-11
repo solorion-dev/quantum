@@ -728,3 +728,117 @@ def test_missing_evidence_file_exit_2(tmp_path):
     assert proc.returncode == 2
     assert data["verdict"] == "INCOMPLETE"
     assert data["errors"]
+
+
+# ------------------------------------- post-merge-check auto-evidence
+
+def post_merge_artifact(verdict="VERIFIED", **extra):
+    # REAL post-merge-check --json shape (tools/merge-verify/src/
+    # post_merge_check.py, read 2026-12-11): {"verdict", "exit_code",
+    # "repo", "scope", "changed_files", "failures",
+    # "incomplete_reasons", "merge_verify", "blob_guard"}; the two
+    # nested results may be null when a tool produced no verdict.
+    # No timestamp field. NOTE it also carries verdict+repo, so a
+    # merge-verify-first detector would misclassify it.
+    art = {"verdict": verdict,
+           "exit_code": {"VERIFIED": 0, "FAILED": 1, "INCOMPLETE": 2}[verdict],
+           "repo": "/repo", "scope": "whole-tree", "changed_files": None,
+           "failures": [], "incomplete_reasons": [],
+           "merge_verify": merge_artifact("VERIFIED"),
+           "blob_guard": {"verdict": "CLEAN", "scanned": 8, "wrapped": []}}
+    art.update(extra)
+    return art
+
+
+def test_post_merge_verified_derives_endtoend_run(tmp_path):
+    art = write_artifact(tmp_path, post_merge_artifact())
+    p = write_manifest(tmp_path, {"claims": [claim("c1", "works", [])]})
+    proc, data = run_args(p, ["--now", NOW, "--evidence-from", str(art)])
+    assert proc.returncode == 0, data
+    got = data["claims"][0]
+    assert got["verdict"] == "SUPPORTED"
+    ev0 = got["evidence"][0]
+    assert (ev0["kind"], ev0["level"], ev0["derived"]) == ("endtoend_run", 4, True)
+    assert ev0["source"].startswith("post-merge-check:")
+    assert "whole-tree" in ev0["detail"]
+    assert ev0["observed_at"].startswith("2026-11-03T11:30:00")  # mtime
+    assert data["derived_evidence"][0]["artifact_type"] == "post-merge-check"
+    assert data["derived_evidence"][0]["outcome"] == "derived"
+
+
+@pytest.mark.parametrize("verdict", ["FAILED", "INCOMPLETE"])
+def test_post_merge_non_verified_derives_nothing(tmp_path, verdict):
+    art = write_artifact(tmp_path, post_merge_artifact(
+        verdict, failures=["x"] if verdict == "FAILED" else [],
+        incomplete_reasons=["y"] if verdict == "INCOMPLETE" else []))
+    p = write_manifest(tmp_path, {"claims": [claim("c1", "works", [])]})
+    proc, data = run_args(p, ["--now", NOW, "--evidence-from", str(art)])
+    assert proc.returncode == 1
+    assert data["claims"][0]["verdict"] == "UNSUPPORTED"
+    assert data["claims"][0]["evidence"] == []
+    skipped = data["derived_evidence"][0]
+    assert skipped["artifact_type"] == "post-merge-check"
+    assert skipped["outcome"] == "skipped" and verdict in skipped["reason"]
+
+
+@pytest.mark.parametrize("tamper", [
+    {"merge_verify": merge_artifact("FAILED")},
+    {"merge_verify": None},
+    {"blob_guard": {"verdict": "WRAPPED", "scanned": 8,
+                    "wrapped": [{"path": "a.py"}]}},
+    {"blob_guard": None},
+    {"blob_guard": {"verdict": "CLEAN", "scanned": 8,
+                    "wrapped": [{"path": "a.py"}]}},
+    {"failures": ["merge-verify FAILED"]},
+    {"incomplete_reasons": ["blob-guard INCOMPLETE"]},
+    {"exit_code": 1},
+])
+def test_post_merge_contradictory_verified_refused(tmp_path, tamper):
+    # VERIFIED on the outside, something else underneath: skipped
+    # (never derived, never a crash / exit 2), reason names it.
+    art = write_artifact(tmp_path, post_merge_artifact(**tamper))
+    p = write_manifest(tmp_path, {"claims": [claim("c1", "works", [])]})
+    proc, data = run_args(p, ["--now", NOW, "--evidence-from", str(art)])
+    assert proc.returncode == 1, data
+    assert data["claims"][0]["verdict"] == "UNSUPPORTED"
+    assert data["claims"][0]["evidence"] == []
+    skipped = data["derived_evidence"][0]
+    assert skipped["outcome"] == "skipped"
+    assert "self-contradictory" in skipped["reason"]
+
+
+def test_post_merge_claim_id_linkage_and_plain_tools_unchanged(tmp_path):
+    post = write_artifact(tmp_path, post_merge_artifact(claim_id="w"),
+                          name="post.json")
+    plain = write_artifact(tmp_path, merge_artifact("VERIFIED", claim_id="m"),
+                           name="merge.json")
+    settle = write_artifact(tmp_path, settle_artifact("verified", claim_id="c"),
+                            name="settle.json")
+    p = write_manifest(tmp_path, {"claims": [
+        claim("w", "works", []), claim("m", "works", []),
+        claim("c", "complete", [])]})
+    proc, data = run_args(p, ["--now", NOW, "--evidence-from", str(post),
+                              "--evidence-from", str(plain),
+                              "--evidence-from", str(settle)])
+    assert proc.returncode == 0, data
+    assert [d["artifact_type"] for d in data["derived_evidence"]] == [
+        "post-merge-check", "merge-verify", "settle-check"]
+
+
+def test_post_merge_stale_mtime_is_stale_proof(tmp_path):
+    art = write_artifact(tmp_path, post_merge_artifact(),
+                         mtime=datetime(2026, 11, 1, 12, tzinfo=timezone.utc))
+    p = write_manifest(tmp_path, {"claims": [claim("c1", "works", [])]})
+    proc, data = run_args(p, ["--now", NOW, "--evidence-from", str(art)])
+    assert proc.returncode == 1
+    assert data["claims"][0]["verdict"] == "UNSUPPORTED"
+    assert data["claims"][0]["evidence"][0]["freshness"] == "stale"
+
+
+def test_shipped_post_merge_example_derives(tmp_path):
+    p = write_manifest(tmp_path, {"now": NOW, "claims": [
+        claim("example-works", "works", [])]})
+    example = TOOL_DIR / "proof-check.post-merge-verified.example.json"
+    proc, data = run_args(p, ["--evidence-from", str(example)])
+    assert proc.returncode == 0, data
+    assert data["derived_evidence"][0]["artifact_type"] == "post-merge-check"
