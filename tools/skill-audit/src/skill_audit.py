@@ -223,7 +223,8 @@ def _ignore_match(value: str,
 def verify_path(ref: Reference, base_dir: Path, home: Path,
                 remote_prefixes: tuple[str, ...] = ("/mnt/",),
                 current_user: str | None = None,
-                ignore_prefixes: tuple[tuple[str, str], ...] | list[tuple[str, str]] = ()) -> None:
+                ignore_prefixes: tuple[tuple[str, str], ...] | list[tuple[str, str]] = (),
+                fallback_base_dir: Path | None = None) -> None:
     if _is_placeholder(ref.value):
         ref.status, ref.detail = "skipped", "template/placeholder reference"
         return
@@ -257,6 +258,15 @@ def verify_path(ref: Reference, base_dir: Path, home: Path,
     if target.exists():
         ref.status, ref.detail = "ok", ""
         return
+    if fallback_base_dir is not None and not raw.startswith(("~/", "/")):
+        # A nested doc (e.g. scripts/README.md copied in with a tool) may
+        # write folder refs relative to its own folder rather than the
+        # skill root. The root spelling above wins first; this only
+        # rescues a ref whose source-folder target actually exists.
+        fallback = fallback_base_dir / raw
+        if fallback != target and fallback.exists():
+            ref.status, ref.detail = "ok", f"resolved relative to source file: {fallback}"
+            return
     # Missing locally. A host-scoped declaration (inline directive on the
     # source line, or a matching .skill-audit-ignore prefix) means the
     # path is expected on another host — unverified here, not dead.
@@ -328,7 +338,8 @@ def audit_skill(skill_dir: Path, repo_checker=None, home: Path | None = None,
                 # the file that contains them.
                 base = skill_dir if ref.kind == "relative" else md.parent
                 verify_path(ref, base, home, remote_prefixes=remote_prefixes,
-                            ignore_prefixes=ignore_prefixes)
+                            ignore_prefixes=ignore_prefixes,
+                            fallback_base_dir=md.parent if ref.kind == "relative" else None)
             elif ref.kind == "repo":
                 if _is_placeholder(ref.value):
                     ref.status, ref.detail = "skipped", "template/placeholder reference"
