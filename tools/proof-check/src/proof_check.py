@@ -286,8 +286,15 @@ def _detect_artifact(data):
     """Classify a parsed artifact JSON object.
 
     Returns (artifact_type, raw_verdict) where artifact_type is
-    "settle-check", "merge-verify", or None (unrecognized), based
-    on the REAL output shapes:
+    "post-merge-check", "settle-check", "merge-verify", or None
+    (unrecognized), based on the REAL output shapes:
+      post-merge-check --json: {"verdict", "exit_code", "repo",
+        "scope", "changed_files", "failures", "incomplete_reasons",
+        "merge_verify", "blob_guard"} — the nested sub-results are
+        the distinguishing fields. This MUST be checked first: the
+        combined artifact also carries `verdict` + `repo`, so the
+        plain merge-verify test below would misclassify it and skip
+        the internal-consistency check entirely.
       settle-check --json: {"claim", "status", "problems", "notes"}
         — verdict word lives in `status`, lowercase.
       merge-verify --json: {"verdict", "exit_code", "repo", "head",
@@ -295,6 +302,8 @@ def _detect_artifact(data):
     """
     if not isinstance(data, dict):
         return None, None
+    if "merge_verify" in data or "blob_guard" in data:
+        return "post-merge-check", data.get("verdict")
     if "checks" in data or "head" in data or ("verdict" in data and "repo" in data):
         return "merge-verify", data.get("verdict", data.get("status"))
     if "status" in data or "problems" in data or "notes" in data or "claim" in data:
@@ -317,8 +326,36 @@ def _artifact_timestamp(data, path: Path):
     return datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()
 
 
+def _post_merge_contradictions(data) -> list[str]:
+    """Why a VERIFIED post-merge-check artifact does not add up.
+
+    post-merge-check earns VERIFIED only for merge-verify VERIFIED
+    AND blob-guard CLEAN, with no failures and no incomplete
+    reasons (tools/merge-verify/src/post_merge_check.py combine()).
+    A hand-edited or truncated artifact claiming VERIFIED without
+    that underneath is self-contradictory and proves nothing.
+    """
+    problems = []
+    if data.get("exit_code") not in (None, 0):
+        problems.append(f"exit_code is {data.get('exit_code')!r}, not 0")
+    merge, blob = data.get("merge_verify"), data.get("blob_guard")
+    if not isinstance(merge, dict) or merge.get("verdict") != "VERIFIED":
+        got = merge.get("verdict") if isinstance(merge, dict) else merge
+        problems.append(f"merge_verify verdict is {got!r}, not 'VERIFIED'")
+    if not isinstance(blob, dict) or blob.get("verdict") != "CLEAN":
+        got = blob.get("verdict") if isinstance(blob, dict) else blob
+        problems.append(f"blob_guard verdict is {got!r}, not 'CLEAN'")
+    elif blob.get("wrapped"):
+        problems.append("blob_guard names wrapped file(s) under a CLEAN verdict")
+    if data.get("failures"):
+        problems.append(f"failures is not empty: {data['failures']!r}")
+    if data.get("incomplete_reasons"):
+        problems.append(
+            f"incomplete_reasons is not empty: {data['incomplete_reasons']!r}")
+    return problems
+
 def _load_derived_evidence(paths, claims):
-    """Derive evidence entries from settle-check / merge-verify artifacts.
+    """Derive evidence from settle / merge / post-merge artifacts.
 
     Returns (by_claim_id, report, errors):
       by_claim_id: claim id -> list of manifest-shaped evidence dicts
@@ -360,21 +397,35 @@ def _load_derived_evidence(paths, claims):
         }
         if atype is None:
             report.append({**base, "outcome": "skipped", "kind": None,
-                           "reason": "unrecognized artifact shape: neither settle-check nor merge-verify JSON"})
+                           "reason": "unrecognized artifact shape: not settle-check, merge-verify, or post-merge-check JSON"})
             continue
 
         verdict_word = str(raw_verdict).strip().upper() if raw_verdict is not None else ""
+        skip_reason = None
         if atype == "settle-check":
             kind = "content_read"
             countable = verdict_word == "VERIFIED"
             what = f"settle-check status {raw_verdict!r}"
+        elif atype == "post-merge-check":
+            kind = "endtoend_run"
+            scope = data.get("scope")
+            what = (f"post-merge-check verdict {raw_verdict!r}"
+                    + (f" (scope: {scope})" if scope else ""))
+            countable = verdict_word == "VERIFIED"
+            if countable:
+                problems = _post_merge_contradictions(data)
+                if problems:
+                    countable = False
+                    skip_reason = (
+                        f"{what} is self-contradictory and derives nothing: "
+                        + "; ".join(problems))
         else:
             kind = "endtoend_run"
             countable = verdict_word == "VERIFIED"
             what = f"merge-verify verdict {raw_verdict!r}"
         if not countable:
             report.append({**base, "outcome": "skipped", "kind": None,
-                           "reason": f"{what} does not derive countable evidence (only a verified result counts)"})
+                           "reason": skip_reason or f"{what} does not derive countable evidence (only a verified result counts)"})
             continue
 
         # Linkage: explicit claim_id, else the manifest's single claim.
