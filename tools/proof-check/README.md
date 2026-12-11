@@ -130,14 +130,32 @@ read from the tools' sources — not guessed:
 |---|---|---|---|
 | settle-check | `{"claim", "status", "problems", "notes"}` — the verdict word is the lowercase **`status`**; there is no `verdict` field | `status: "verified"` → derives a `content_read` entry (level 3) | `failed` / `unsettled` / `error` → derives nothing; reported in `derived_evidence` as skipped, with the reason |
 | merge-verify | `{"verdict", "exit_code", "repo", "head", "checks", "errors", "config_source", "discovered"}` — the verdict word is the uppercase **`verdict`** | `verdict: "VERIFIED"` → derives an `endtoend_run` entry (level 4) | `FAILED` / `INCOMPLETE` → derives nothing; reported as skipped, with the reason |
+| post-merge-check | `{"verdict", "exit_code", "repo", "scope", "changed_files", "failures", "incomplete_reasons", "merge_verify", "blob_guard"}` — nested sub-results distinguish it | internally consistent `verdict: "VERIFIED"` → `endtoend_run` (level 4) | `FAILED` / `INCOMPLETE`, or a self-contradictory VERIFIED → derives nothing; skipped with the reason |
 
-Detection is by content (a `checks`/`head`/`verdict`+`repo`
-shape is merge-verify; a `status`/`problems`/`notes` shape is
-settle-check), never by filename. A JSON file that matches
-neither shape is reported as skipped (`unrecognized artifact
+Detection is by content, never by filename, and
+post-merge-check is checked **first** (a `merge_verify` or
+`blob_guard` key): the combined artifact also carries
+`verdict`+`repo`, so the plain merge-verify test
+(`checks`/`head`/`verdict`+`repo`) would misclassify it.
+A `status`/`problems`/`notes` shape is settle-check. A JSON
+file matching no shape is reported as skipped (`unrecognized artifact
 shape`) and counts for nothing. A missing, unreadable, or
 unparseable artifact file is a usage error (`INCOMPLETE`,
 exit 2).
+
+**Combined artifacts must add up** (Dec 11, 2026, TRK-0875).
+post-merge-check earns VERIFIED only for merge-verify VERIFIED
+*and* blob-guard CLEAN, so proof-check re-checks that: a VERIFIED
+artifact whose nested verdicts are anything else (or null), whose
+blob-guard names wrapped files, or whose `failures` /
+`incomplete_reasons` are non-empty or `exit_code` is not 0, is
+self-contradictory — skipped, deriving nothing, with each
+contradiction named. The derived entry's detail names the scope
+(`whole-tree` or `changed:REF..HEAD`); changed-files scope does
+not vouch for pre-existing files. Example:
+`proof-check.post-merge-verified.example.json` (its `claim_id` +
+`checked_at` pin the demo; the real tool emits no timestamp, so
+mtime is the normal path).
 
 **Linkage.** An artifact may carry a `claim_id` field naming
 the manifest claim it belongs to; it is merged into that claim
@@ -152,7 +170,7 @@ claim a verdict belongs to.
 from the artifact's own timestamp field if one is present
 (`observed_at`, `timestamp`, `checked_at`, `generated_at`,
 `finished_at`, `started_at`, `run_at`, `created_at` — in that
-order); neither real tool emits any of these today, so the
+order); none of the real tools emits any of these today, so the
 normal path is the fallback: **the artifact file's mtime, in
 UTC**. Derived evidence is then subject to the same freshness
 rules as hand-asserted evidence — an old verified artifact is
