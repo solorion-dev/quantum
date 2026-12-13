@@ -85,13 +85,33 @@ or a file failed verification on both transports) · `2` INCOMPLETE
 run). A single-transport failure recovered by the other transport is not
 an alert; it is reported per-file (`recovered: true`).
 
+### Canary runner (TRK-0882)
+
+`src/codex_watch_canary.py` is the scheduled-run wrapper: it runs the watch
+unchanged (`--json`), appends one JSONL record per run (timestamp, verdict,
+exit code, manifest, per-file status, counts, error), and controls
+surfacing — `--quiet-green` prints nothing on ALL MATCH, while ALERT and
+INCOMPLETE are always printed. Unparseable, self-contradictory, or
+fake-green watch output is INCOMPLETE (2), never a pass. The only write is
+the log; the manifest and canonical files are never modified. This runner
+creates no schedule — to wire it up, point a cron/hook at:
+
+```bash
+python3 src/codex_watch_canary.py --manifest examples/watch-manifest.example.json \
+    --log ~/.local/state/codex-watch/canary.jsonl --quiet-green
+```
+
+and surface the run only when the exit code is non-zero.
+
 ## Tests
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-25 tests: 17 fetch tests — single/multi-chunk reassembly (trailing newline
+36 tests: 11 canary-runner tests (`test_codex_watch_canary.py`: quiet-green,
+alert/incomplete surfacing, corrupt/contradictory/fake-green output, JSONL
+append) plus 17 fetch tests — single/multi-chunk reassembly (trailing newline
 present/absent, chunk size 1, exact chunk multiples, unicode + blank lines,
 empty file, exact-slice transports, **both offset dialects**), corruption
 detection, mid-fetch oracle change, paged→base64 fallback,
