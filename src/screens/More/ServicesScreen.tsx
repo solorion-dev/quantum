@@ -8,7 +8,7 @@
  *    snapshot, whoami) get a real Run form.
  *  - Everything classified mutating gets a "Not run from mobile" badge and
  *    NO action button — destructive calls are never half-wired.
- *  - `dsect_tailscale_status` is labeled as not published by the gateway yet
+ *  - `quantum_tailscale_status` is labeled as not published by the gateway yet
  *    (drafted server-side, pending hub-side work).
  */
 import { useMemo, useRef, useState } from 'react';
@@ -113,7 +113,7 @@ function ServicesStatusResult({ blocks }: { blocks: McpContentBlock[] }) {
 }
 
 function ToolResult({ blocks, toolName }: { blocks: McpContentBlock[]; toolName: string }) {
-  if (toolName === 'dsect_services_status') return <ServicesStatusResult blocks={blocks} />;
+  if (toolName === 'quantum_services_status') return <ServicesStatusResult blocks={blocks} />;
   return (
     <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-xs text-text-secondary">
       {renderToolResult(blocks).join('\n')}
@@ -318,7 +318,7 @@ export function ServicesScreen() {
       <div>
         <h2 className="text-lg font-semibold">Services &amp; tools</h2>
         <p className="text-sm text-text-secondary">
-          The hub MCP gateway's <span className="font-mono">dsect_*</span> tools
+          The hub MCP gateway's <span className="font-mono">quantum_*</span> tools
           (mail, calendar, drive, codex, github, docket, home assistant,
           service ops) — behind the Bearer worker key you entered in
           Connection settings. Read-only calls run from here; anything that

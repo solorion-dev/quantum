@@ -9,6 +9,7 @@ import {
   mcpConfigured,
   renderToolResult,
   toolArea,
+  toCanonicalToolName,
 } from './mcp';
 
 function jsonResponse(
@@ -100,8 +101,8 @@ describe('McpClient.listTools', () => {
           id: 3,
           result: {
             tools: [
-              { name: 'dsect_services_status', description: 'Service health' },
-              { name: 'dsect_service_restart', description: 'Restart a service' },
+              { name: 'quantum_services_status', description: 'Service health' },
+              { name: 'quantum_service_restart', description: 'Restart a service' },
             ],
           },
         }),
@@ -113,7 +114,7 @@ describe('McpClient.listTools', () => {
     const { client, seen } = connectedClient();
     await client.connect();
     const tools = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['dsect_services_status', 'dsect_service_restart']);
+    expect(tools.map((t) => t.name)).toEqual(['quantum_services_status', 'quantum_service_restart']);
     const listReq = seen.find((s) => String(s.init.body).includes('tools/list'));
     expect(listReq).toBeDefined();
     expect((listReq!.init.headers as Record<string, string>)['mcp-session-id']).toBe(SESSION);
@@ -147,14 +148,14 @@ describe('McpClient.callTool', () => {
   it('returns content blocks as-is', async () => {
     const client = clientWithCall({ content: [{ type: 'text', text: '{"ok":true}' }] });
     await client.connect();
-    const blocks = await client.callTool('dsect_services_status', { only_problems: false });
+    const blocks = await client.callTool('quantum_services_status', { only_problems: false });
     expect(blocks).toEqual([{ type: 'text', text: '{"ok":true}' }]);
   });
 
   it('returns [] when the result has no content array', async () => {
     const client = clientWithCall({});
     await client.connect();
-    expect(await client.callTool('dsect_whoami')).toEqual([]);
+    expect(await client.callTool('quantum_whoami')).toEqual([]);
   });
 
   it('wraps fetch rejections as network errors', async () => {
@@ -171,27 +172,27 @@ describe('McpClient.callTool', () => {
 
 describe('classifyTool', () => {
   it('marks known read-only tools read', () => {
-    expect(classifyTool('dsect_whoami')).toBe('read');
+    expect(classifyTool('quantum_whoami')).toBe('read');
   });
 
   it('marks destructive verbs mutating', () => {
     for (const name of [
-      'dsect_service_restart',
-      'dsect_mail_send',
-      'dsect_hass_call_service',
-      'dsect_sandbox_shell',
-      'dsect_docket_add',
-      'dsect_codex_write',
-      'dsect_mail_mark',
+      'quantum_service_restart',
+      'quantum_mail_send',
+      'quantum_hass_call_service',
+      'quantum_sandbox_shell',
+      'quantum_docket_add',
+      'quantum_codex_write',
+      'quantum_mail_mark',
     ]) {
       expect(classifyTool(name)).toBe('mutating');
     }
   });
 
   it('marks reads and unknowns honestly', () => {
-    expect(classifyTool('dsect_services_status')).not.toBe('mutating');
-    expect(classifyTool('dsect_mail_list')).not.toBe('mutating');
-    expect(classifyTool('dsect_service_logs')).not.toBe('mutating');
+    expect(classifyTool('quantum_services_status')).not.toBe('mutating');
+    expect(classifyTool('quantum_mail_list')).not.toBe('mutating');
+    expect(classifyTool('quantum_service_logs')).not.toBe('mutating');
   });
 });
 
@@ -216,11 +217,24 @@ describe('mcpConfigured', () => {
   });
 });
 
-describe('toolArea', () => {
-  it('groups dsect_* tools by infix', () => {
+describe('legacy dsect_* names', () => {
+  it('maps an old alias to the canonical quantum_* name', () => {
+    expect(toCanonicalToolName('dsect_mail_list')).toBe('quantum_mail_list');
+    expect(toCanonicalToolName('quantum_mail_list')).toBe('quantum_mail_list');
+    expect(toCanonicalToolName('weird')).toBe('weird');
+  });
+  it('classifies and groups a legacy alias like its canonical name', () => {
+    expect(classifyTool('dsect_whoami')).toBe('read');
+    expect(classifyTool('dsect_service_restart')).toBe('mutating');
     expect(toolArea('dsect_mail_list')).toBe('mail');
-    expect(toolArea('dsect_service_logs')).toBe('service');
-    expect(toolArea('dsect_whoami')).toBe('whoami');
+  });
+});
+
+describe('toolArea', () => {
+  it('groups quantum_* tools by infix', () => {
+    expect(toolArea('quantum_mail_list')).toBe('mail');
+    expect(toolArea('quantum_service_logs')).toBe('service');
+    expect(toolArea('quantum_whoami')).toBe('whoami');
     expect(toolArea('weird')).toBe('other');
   });
 });

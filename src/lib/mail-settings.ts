@@ -3,7 +3,7 @@
  * settings, following the per-service pattern of ./settings.
  *
  * Mail adds NO new persisted fields. There is no standalone mail base URL
- * or mail password: the mail surface is the hub MCP gateway's dsect_mail_*
+ * or mail password: the mail surface is the hub MCP gateway's quantum_mail_*
  * tools (hub-api lib/mcp-mail.js), so Mail reuses the `hub` base URL and
  * the `mcpKey` worker key. The mailbox is scoped to the key server-side.
  * IMAP/SMTP stay on the tailnet; a phone app cannot speak them directly.
@@ -19,7 +19,7 @@ import type { QuantumSettings } from './settings';
 export const MAIL_META = {
   label: 'Mail',
   description:
-    'DSECT mail over the hub MCP gateway (dsect_mail_list / _read / _mark / _send): inbox, reading, and sending as your own @dsect.net address. Uses the Hub API base URL and MCP worker key — mail has no separate base URL or password, and the mailbox is scoped to the key server-side.',
+    'DSECT mail over the hub MCP gateway (quantum_mail_list / _read / _mark / _send): inbox, reading, and sending as your own @dsect.net address. Uses the Hub API base URL and MCP worker key — mail has no separate base URL or password, and the mailbox is scoped to the key server-side.',
   note: 'Mail runs over the hub MCP gateway at {hub base URL}/mcp. Reads return plain text; attachments are listed by name only.',
 } as const;
 

@@ -25,7 +25,7 @@ const ROWS: Row[] = [
   {
     id: 'services',
     title: 'Services & tools',
-    text: 'hub-api MCP gateway: connect with your worker key and run read-only dsect_* tools.',
+    text: 'hub-api MCP gateway: connect with your worker key and run read-only quantum_* tools.',
     badge: 'Live',
     tone: 'ok',
   },
