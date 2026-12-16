@@ -114,3 +114,45 @@ checks nothing.
   both truncated ends, duplicates, extras, naive datetimes,
   incomplete-dominates, JSON shape, human scope lines)
 - `examples/covered.json`, `examples/gaps.json` — generic calendars only
+
+## The recorder — snapshot from the scan loop (2026-12-16, TRK-0887)
+
+`src/calendar_snapshot_recorder.py` removes the hand-written snapshot, the
+gate's weakest joint. `init` once before scanning, one `record` immediately
+after each calendar call returns, then `check` before composing any claim:
+
+```bash
+python3 src/calendar_snapshot_recorder.py init --snapshot snapshot.json \
+    --required primary --required work \
+    --window-start 2026-01-15T00:00:00-05:00 --window-end 2026-01-16T00:00:00-05:00
+# ... scan primary through your calendar tool, then at once:
+python3 src/calendar_snapshot_recorder.py record --snapshot snapshot.json \
+    --calendar primary --event-count 0
+python3 src/calendar_snapshot_recorder.py status --snapshot snapshot.json
+python3 src/calendar_snapshot_recorder.py check --snapshot snapshot.json --json
+```
+
+- `init` refuses to overwrite a non-empty (in-progress) snapshot without
+  explicit `--force`; required list and timezone-aware window are validated
+  with the checker's own rules before anything is written.
+- `record` appends exactly one scan per call. `fetched_at` defaults to now
+  (UTC; `--fetched-at` exists for tests), the scan window defaults to the
+  snapshot window — pass `--window-start/--window-end` when a call actually
+  requested something narrower, and `--status error` when it failed, so the
+  snapshot stays honest rather than flattering. A calendar already recorded
+  is refused (the checker flags duplicates as ambiguous) unless `--replace`
+  is explicit. Writes are atomic (temp file + replace); any refusal, bad
+  value, or corrupt/missing snapshot exits 2 with the file byte-for-byte
+  untouched.
+- `check` runs the checker's `evaluate` in-process and mirrors its exits
+  exactly (0 COVERED / 1 GAPS / 2 INCOMPLETE), with `--json`, `--now`, and
+  `--max-age-minutes`. `status` lists scanned vs missing and is bookkeeping
+  only — it never issues a verdict.
+
+Validation is imported from the checker, never reimplemented, so recorder
+and gate cannot drift. Still no network and no calendar calls: which
+calendars are required remains the operator's input at scan time, and real
+calendar names belong only in local working snapshots, never in this repo.
+Tests: `tests/test_calendar_snapshot_recorder.py` (init/force, duplicate/
+replace, atomic-and-untouched refusals, naive datetimes, bad counts, check
+exits incl. exactly-at-max-age, status).
