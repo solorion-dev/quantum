@@ -42,6 +42,17 @@ class ExtractionTests(unittest.TestCase):
         refs = sa.extract_references(text, "SKILL.md")
         self.assertEqual([r for r in refs if r.kind == "repo"], [])
 
+    def test_link_spelled_out_in_code_span_is_not_a_link(self):
+        # A table explaining the syntax writes `[text](target)` in code;
+        # that is an example, not a followable link. A real link on the
+        # same line, and a link whose text is code, still count.
+        text = ("| Links | `[text](target)` with a local target | "
+                "see [guide](references/guide.md) and "
+                "[`run`](scripts/run.md).\n")
+        refs = sa.extract_references(text, "SKILL.md")
+        links = {r.value for r in refs if r.kind == "link"}
+        self.assertEqual(links, {"references/guide.md", "scripts/run.md"})
+
     def test_real_repos_still_detected(self):
         refs = sa.extract_references("Repos: `dsect-net/quantum` and `Cadential-Studios/prometheia`.\n", "SKILL.md")
         repos = {r.value for r in refs if r.kind == "repo"}
@@ -98,6 +109,22 @@ class AuditTests(unittest.TestCase):
         ref = sa.Reference(kind="path", value="/home/scott/codex", source_file="SKILL.md", line=1)
         sa.verify_path(ref, Path("/tmp"), Path("/home/hatch"), current_user="hatch")
         self.assertEqual(ref.status, "unverified")
+
+    def test_ellipsis_placeholder_is_skipped_not_dead(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            skill = write_skill(
+                root,
+                "Folder refs: `references/…`, `scripts/…`, "
+                "`scripts/.../run.sh`\n"
+                "Real and missing: `references/gone.md`\n")
+            report = sa.audit_skill(skill, home=root)
+            skipped = {r.value for r in report.references
+                       if r.status == "skipped"}
+            self.assertTrue({"references/…", "scripts/…",
+                             "scripts/.../run.sh"} <= skipped)
+            self.assertEqual({r.value for r in report.dead},
+                             {"references/gone.md"})
 
     def test_date_placeholder_is_skipped(self):
         ref = sa.Reference(kind="path", value="~/workspace/wroc/weeks/week-YYYY-MM-DD.yaml",
