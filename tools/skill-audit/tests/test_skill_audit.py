@@ -114,6 +114,45 @@ class AuditTests(unittest.TestCase):
             self.assertEqual([p.name for p in found], ["demo-skill"])
 
 
+class NestedRelativeRefTests(unittest.TestCase):
+    """Folder refs in nested docs (e.g. a tool README copied under
+    scripts/) are often written relative to that doc, not the skill root.
+    Root resolution still wins; the source folder is only a fallback."""
+
+    def test_nested_doc_ref_resolves_against_its_own_folder(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            skill = write_skill(
+                root, "Tool docs live under scripts/.\n",
+                extra={"scripts/README.md": "Try `examples/demo.json`.\n",
+                       "scripts/examples/demo.json": "{}"})
+            report = sa.audit_skill(skill, home=root)
+            ref = [r for r in report.references if r.value == "examples/demo.json"][0]
+            self.assertEqual(ref.status, "ok")
+            self.assertIn("source file", ref.detail)
+
+    def test_missing_in_both_places_stays_dead(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            skill = write_skill(
+                root, "x\n",
+                extra={"scripts/README.md": "Try `examples/gone.json`.\n"})
+            report = sa.audit_skill(skill, home=root)
+            self.assertEqual([r.value for r in report.dead], ["examples/gone.json"])
+
+    def test_skill_root_spelling_still_wins(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            skill = write_skill(
+                root, "x\n",
+                extra={"scripts/README.md": "Try `examples/demo.json`.\n",
+                       "examples/demo.json": "{}",
+                       "scripts/examples/demo.json": "{}"})
+            report = sa.audit_skill(skill, home=root)
+            ref = [r for r in report.references if r.value == "examples/demo.json"][0]
+            self.assertEqual((ref.status, ref.detail), ("ok", ""))
+
+
 class HostScopedTests(unittest.TestCase):
     """Host-scoped declarations (evolution 2026-11-04, TRK-0608).
 
