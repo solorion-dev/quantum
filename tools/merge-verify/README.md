@@ -215,7 +215,10 @@ the clean-tree rule exists to catch.
 ## Tests
 
 ```sh
-python3 -m pytest tests/ -q   # 36 tests (16 v1 + 20 v2):
+python3 -m pytest tests/ -q   # 56 tests: 36 merge-verify
+                              # (16 v1 + 20 v2) plus 20
+                              # post-merge-check (below);
+                              # merge-verify:
                               # good merge VERIFIED,
                               # the Eidolon bad-merge shape
                               # (definition removed, use kept)

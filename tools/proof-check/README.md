@@ -353,7 +353,7 @@ other two actually proved.
 ## Tests
 
 ```sh
-python3 -m pytest tests/ -q   # 62 tests: the 36 v1 tests
+python3 -m pytest tests/ -q   # 76 tests: the 36 v1 tests
                               # (every claim type
                               # supported at its exact level,
                               # the origin failures (receipt does
@@ -396,7 +396,12 @@ python3 -m pytest tests/ -q   # 62 tests: the 36 v1 tests
                               # artifact timestamp field beating
                               # file mtime, repeatable
                               # --evidence-from, and a missing
-                              # artifact file -> exit 2 — all
+                              # artifact file -> exit 2, plus 14
+                              # post-merge-check evidence tests
+                              # (VERIFIED derivation, FAILED /
+                              # INCOMPLETE skipped, contradictory
+                              # VERIFIED refused, claim_id linkage,
+                              # stale mtime, shipped example) — all
                               # against real temp manifest and
                               # artifact files run through the
                               # real CLI

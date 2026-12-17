@@ -1,6 +1,7 @@
 # calendar-coverage-check — refuse a calendar claim built on a partial scan
 
-Read-only, stdlib-only Python CLI. It exists because of a recurring,
+Stdlib-only Python CLIs — the checker is read-only; the recorder
+(below) writes the snapshot JSON. It exists because of a recurring,
 ordinary failure: rundowns that called a day clear after scanning only
 part of the required calendar set — one calendar read carefully, the rest
 assumed. The claim sounded verified; the scan behind it was partial,
@@ -108,11 +109,14 @@ checks nothing.
 
 ## Layout
 
-- `src/calendar_coverage_check.py` — the whole tool
+- `src/calendar_coverage_check.py` — the checker
+- `src/calendar_snapshot_recorder.py` — the recorder (below)
 - `tests/test_calendar_coverage_check.py` — unittest suite driving the
   real CLI in subprocesses (boundaries exactly at max age, future fetch,
   both truncated ends, duplicates, extras, naive datetimes,
   incomplete-dominates, JSON shape, human scope lines)
+- `tests/test_calendar_snapshot_recorder.py` — the recorder suite
+  (described below)
 - `examples/covered.json`, `examples/gaps.json` — generic calendars only
 
 ## The recorder — snapshot from the scan loop (2026-12-16, TRK-0887)
