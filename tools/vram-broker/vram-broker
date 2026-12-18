@@ -1,4 +1,20 @@
 #!/bin/sh
-# vram-broker: one-command status readout (wrapper around vram_broker.py).
-exec /usr/bin/python3 /home/scott/vram-broker/vram_broker.py status \
-  --config /home/scott/.cooper/vram-broker/config.json "$@"
+# vram-broker: wrapper around vram_broker.py.
+# Bare invocation and an explicit `status` both run the status readout
+# with the live config (the verb is supplied here, never duplicated).
+# Any other verb (run/restore) or a leading flag is forwarded to
+# vram_broker.py unchanged.
+case "${1:-}" in
+  "")
+    exec /usr/bin/python3 /home/scott/vram-broker/vram_broker.py status \
+      --config /home/scott/.cooper/vram-broker/config.json
+    ;;
+  status)
+    shift
+    exec /usr/bin/python3 /home/scott/vram-broker/vram_broker.py status \
+      --config /home/scott/.cooper/vram-broker/config.json "$@"
+    ;;
+  *)
+    exec /usr/bin/python3 /home/scott/vram-broker/vram_broker.py "$@"
+    ;;
+esac
