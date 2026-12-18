@@ -52,16 +52,26 @@ The broker fixes the collision without touching the queue:
 | `~/.cooper/vram-broker/status.json` | live status snapshot (rewritten each poll) |
 | `~/.cooper/vram-broker/state.json` | outstanding evictions (crash recovery) |
 | `/etc/systemd/system/vram-broker.service` | system unit, runs as scott |
-| `~/.local/bin/vram-broker` | status wrapper |
+| `~/.local/bin/vram-broker` | wrapper: bare/`status` = status readout with the live config; other verbs (`run`/`restore`) and leading flags forwarded to `vram_broker.py` unchanged |
 
 ## Commands
 
 ```sh
-vram-broker status            # one-command readout
+vram-broker                   # one-command readout (bare = status)
+vram-broker status            # same readout, explicit verb
+vram-broker restore           # forwarded to vram_broker.py (manual recovery)
 journalctl -u vram-broker -f  # service log (events also in events.jsonl)
 tail -f ~/.cooper/vram-broker/events.jsonl
 python3 ~/vram-broker/vram_broker.py restore   # manual recovery
 ```
+
+## Tests
+
+`tests/test_wrapper.py` is an offline unit test for the wrapper's
+argument routing (stub target, temp dir — no GPU or daemon); run it with
+`python3 -m unittest tests.test_wrapper`. The other files in `tests/`
+are live drivers against the real GPU/ComfyUI — never run them as unit
+tests.
 
 ## Policy defaults (all in config.json)
 
