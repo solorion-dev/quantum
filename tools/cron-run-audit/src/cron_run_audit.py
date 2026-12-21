@@ -31,15 +31,30 @@ Findings (enabled jobs only; disabled jobs are counted, never flagged):
   FAILED_LAST   last run's status is failed/error/failure
   CANCELLED_LAST last run's status is cancelled/canceled
   NEVER_RAN     no last run, and now > created_at + interval + grace
+                (with a schedule: created_at + longest legitimate gap + grace)
   STALE         last run started more than
                 interval * stale_factor + grace seconds ago
+                (with a schedule: longest legitimate gap * stale_factor
+                + grace, where the gap is calendar-derived — see below)
+
+Optional v2 "schedule" object per job (absent = v1 behaviour, unchanged):
+  {"kind": "weekdays", "days": ["mon", ..., "fri"]}  only runs on those days
+  {"kind": "monthly", "day_of_month": N}            runs on day N (1..31),
+                                                    clamped to the month's
+                                                    last day in short months
+  {"kind": "daily"} / {"kind": "interval"}          explicit v1 no-ops
+The longest legitimate gap is the maximum span between consecutive expected
+run instants: for weekdays, gap_days * 86400 (Mon-Fri: Fri->Mon = 3 days);
+for monthly, the maximum clamped month-to-month span in days * 86400,
+computed over a leap-inclusive 4-year cycle. A malformed schedule is a
+per-record problem (INCOMPLETE), never a silent fall back to flat.
 
 Incomplete (never a verdict): missing/unparseable/empty snapshot, duplicate
 job ids, or a per-record problem (missing id, naive/unparseable timestamps,
 timestamps in the future, unknown last-run status, missing interval or
-created_at where a judgement needs one). Any incompleteness makes the whole
-run INCOMPLETE, dominating FINDINGS: a fleet you cannot fully see is not
-"healthy with findings", it is unaudited.
+created_at where a judgement needs one, malformed schedule). Any
+incompleteness makes the whole run INCOMPLETE, dominating FINDINGS: a fleet
+you cannot fully see is not "healthy with findings", it is unaudited.
 
 Verdicts: HEALTHY exit 0 / FINDINGS exit 1 / INCOMPLETE exit 2.
 Usage errors exit 2 with no verdict line (argparse).
@@ -48,15 +63,78 @@ Usage errors exit 2 with no verdict line (argparse).
 from __future__ import annotations
 
 import argparse
+import calendar
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 SUCCESS_STATUSES = {"success", "succeeded", "ok", "completed", "complete"}
 FAILURE_STATUSES = {"failed", "error", "failure"}
 CANCELLED_STATUSES = {"cancelled", "canceled"}
 RUNNING_STATUSES = {"running", "in_progress", "in-progress"}
 KNOWN_STATUSES = SUCCESS_STATUSES | FAILURE_STATUSES | CANCELLED_STATUSES | RUNNING_STATUSES
+
+DAY_INDEX = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
+SECONDS_PER_DAY = 86400.0
+
+
+def validate_schedule(job):
+    """Validate the optional 'schedule' field.
+
+    Returns (info, error). If the field is absent, returns (None, None)
+    meaning v1 flat behaviour. If present and valid, info is a dict with
+    at least 'kind'; for weekdays/monthly it also carries
+    'longest_gap_seconds' (calendar-derived). If present and malformed,
+    error is a human-readable reason (per-record INCOMPLETE).
+    daily/interval are explicit no-ops: info has no longest_gap_seconds,
+    so callers fall back to the flat interval exactly as in v1.
+    """
+    if "schedule" not in job:
+        return None, None
+    sched = job.get("schedule")
+    if not isinstance(sched, dict):
+        return None, "schedule is not an object"
+    kind = sched.get("kind")
+    if not isinstance(kind, str) or kind not in ("weekdays", "monthly", "daily", "interval"):
+        return None, f"schedule.kind is unknown or missing: {kind!r}"
+    if kind in ("daily", "interval"):
+        return {"kind": kind}, None
+    if kind == "weekdays":
+        days = sched.get("days")
+        if not isinstance(days, list) or not days:
+            return None, "schedule.days must be a non-empty list"
+        if any(not isinstance(d, str) or d not in DAY_INDEX for d in days):
+            return None, f"schedule.days contains an invalid day: {days!r}"
+        if len(set(days)) != len(days):
+            return None, f"schedule.days contains duplicates: {days!r}"
+        nums = sorted(DAY_INDEX[d] for d in days)
+        gaps = [b - a for a, b in zip(nums, nums[1:])]
+        gaps.append(nums[0] + 7 - nums[-1])  # wrap around the week
+        longest_days = max(gaps)
+        return {
+            "kind": kind,
+            "days": list(days),
+            "longest_gap_seconds": longest_days * SECONDS_PER_DAY,
+            "longest_gap_days": longest_days,
+        }, None
+    # monthly
+    dom = sched.get("day_of_month")
+    if isinstance(dom, bool) or not isinstance(dom, int) or not (1 <= dom <= 31):
+        return None, f"schedule.day_of_month must be an integer in 1..31: {dom!r}"
+    # Clamped run dates over a leap-inclusive cycle (2024-2027).
+    dates = []
+    for year in (2024, 2025, 2026, 2027):
+        for month in range(1, 13):
+            last_day = calendar.monthrange(year, month)[1]
+            dates.append(date(year, month, min(dom, last_day)))
+    gaps = [(b - a).days for a, b in zip(dates, dates[1:])]
+    longest_days = max(gaps)
+    return {
+        "kind": kind,
+        "day_of_month": dom,
+        "longest_gap_seconds": longest_days * SECONDS_PER_DAY,
+        "longest_gap_days": longest_days,
+    }, None
 
 
 def parse_ts(value):
@@ -136,6 +214,13 @@ def audit(jobs, now, stale_factor=2.0, grace_seconds=3600.0):
             continue
         counts["enabled"] += 1
 
+        schedule_info, schedule_error = validate_schedule(job)
+        if schedule_error is not None:
+            incomplete.append({"job": job_id, "reason": f"malformed schedule: {schedule_error}"})
+            continue
+        # Calendar-derived longest gap, or None for v1 / daily / interval.
+        sched_gap = schedule_info.get("longest_gap_seconds") if schedule_info else None
+
         interval = job.get("interval_seconds")
         interval_ok = (
             isinstance(interval, (int, float))
@@ -156,31 +241,43 @@ def audit(jobs, now, stale_factor=2.0, grace_seconds=3600.0):
 
         last = job.get("last_run", None)
         if last is None:
-            # NEVER_RAN judgement needs both created_at and interval.
+            # NEVER_RAN judgement needs created_at and a period: the
+            # schedule's longest legitimate gap when schedule-aware,
+            # otherwise the flat interval (v1).
             if created is None:
                 incomplete.append(
                     {"job": job_id, "reason": "never ran and no created_at to judge from"}
                 )
                 continue
-            if not interval_ok:
+            if sched_gap is not None:
+                expected_by = created.timestamp() + sched_gap + grace_seconds
+            elif not interval_ok:
                 incomplete.append(
                     {"job": job_id, "reason": "never ran and no valid interval_seconds"}
                 )
                 continue
-            expected_by = created.timestamp() + float(interval) + grace_seconds
+            else:
+                expected_by = created.timestamp() + float(interval) + grace_seconds
             if now.timestamp() > expected_by:
-                findings.append(
-                    {
-                        "job": job_id,
-                        "name": job.get("name"),
-                        "type": "NEVER_RAN",
-                        "detail": (
-                            f"created {created.isoformat()}, no run recorded; "
-                            f"first run was due by "
-                            f"{datetime.fromtimestamp(expected_by, tz=timezone.utc).isoformat()}"
-                        ),
-                    }
-                )
+                finding = {
+                    "job": job_id,
+                    "name": job.get("name"),
+                    "type": "NEVER_RAN",
+                    "detail": (
+                        f"created {created.isoformat()}, no run recorded; "
+                        f"first run was due by "
+                        f"{datetime.fromtimestamp(expected_by, tz=timezone.utc).isoformat()}"
+                    ),
+                }
+                if sched_gap is not None:
+                    finding["schedule_kind"] = schedule_info["kind"]
+                    finding["schedule_basis"] = (
+                        f"schedule {schedule_info['kind']}: longest legitimate gap "
+                        f"{sched_gap:.0f}s + grace {grace_seconds:.0f}s"
+                    )
+                    finding["effective_gap_seconds"] = sched_gap
+                    finding["detail"] += f" ({finding['schedule_basis']})"
+                findings.append(finding)
             continue
 
         if not isinstance(last, dict):
@@ -223,26 +320,52 @@ def audit(jobs, now, stale_factor=2.0, grace_seconds=3600.0):
             )
 
         if status not in RUNNING_STATUSES:
-            if not interval_ok:
+            if sched_gap is None and not interval_ok:
                 incomplete.append(
                     {"job": job_id, "reason": "no valid interval_seconds to judge staleness"}
                 )
                 continue
             age = now.timestamp() - started.timestamp()
-            limit = float(interval) * stale_factor + grace_seconds
+            if sched_gap is not None:
+                limit = sched_gap * stale_factor + grace_seconds
+            else:
+                limit = float(interval) * stale_factor + grace_seconds
             if age > limit:
-                findings.append(
-                    {
-                        "job": job_id,
-                        "name": job.get("name"),
-                        "type": "STALE",
-                        "detail": (
-                            f"last run {age:.0f}s ago exceeds limit {limit:.0f}s "
-                            f"(interval {float(interval):.0f}s x {stale_factor} + grace "
-                            f"{grace_seconds:.0f}s)"
-                        ),
-                    }
-                )
+                if sched_gap is not None:
+                    detail = (
+                        f"last run {age:.0f}s ago exceeds limit {limit:.0f}s "
+                        f"(schedule {schedule_info['kind']}: longest legitimate gap "
+                        f"{sched_gap:.0f}s x {stale_factor} + grace "
+                        f"{grace_seconds:.0f}s)"
+                    )
+                    findings.append(
+                        {
+                            "job": job_id,
+                            "name": job.get("name"),
+                            "type": "STALE",
+                            "detail": detail,
+                            "schedule_kind": schedule_info["kind"],
+                            "schedule_basis": (
+                                f"schedule {schedule_info['kind']}: longest legitimate gap "
+                                f"{sched_gap:.0f}s x {stale_factor} + grace {grace_seconds:.0f}s"
+                            ),
+                            "effective_gap_seconds": sched_gap,
+                            "effective_limit_seconds": limit,
+                        }
+                    )
+                else:
+                    findings.append(
+                        {
+                            "job": job_id,
+                            "name": job.get("name"),
+                            "type": "STALE",
+                            "detail": (
+                                f"last run {age:.0f}s ago exceeds limit {limit:.0f}s "
+                                f"(interval {float(interval):.0f}s x {stale_factor} + grace "
+                                f"{grace_seconds:.0f}s)"
+                            ),
+                        }
+                    )
 
     if incomplete:
         verdict = "INCOMPLETE"
