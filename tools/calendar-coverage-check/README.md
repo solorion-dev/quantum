@@ -1,7 +1,6 @@
 # calendar-coverage-check — refuse a calendar claim built on a partial scan
 
-Stdlib-only Python CLIs — the checker is read-only; the recorder
-(below) writes the snapshot JSON. It exists because of a recurring,
+Read-only, stdlib-only Python CLI. It exists because of a recurring,
 ordinary failure: rundowns that called a day clear after scanning only
 part of the required calendar set — one calendar read carefully, the rest
 assumed. The claim sounded verified; the scan behind it was partial,
@@ -109,14 +108,11 @@ checks nothing.
 
 ## Layout
 
-- `src/calendar_coverage_check.py` — the checker
-- `src/calendar_snapshot_recorder.py` — the recorder (below)
+- `src/calendar_coverage_check.py` — the whole tool
 - `tests/test_calendar_coverage_check.py` — unittest suite driving the
   real CLI in subprocesses (boundaries exactly at max age, future fetch,
   both truncated ends, duplicates, extras, naive datetimes,
   incomplete-dominates, JSON shape, human scope lines)
-- `tests/test_calendar_snapshot_recorder.py` — the recorder suite
-  (described below)
 - `examples/covered.json`, `examples/gaps.json` — generic calendars only
 
 ## The recorder — snapshot from the scan loop (2026-12-16, TRK-0887)
@@ -160,3 +156,31 @@ calendar names belong only in local working snapshots, never in this repo.
 Tests: `tests/test_calendar_snapshot_recorder.py` (init/force, duplicate/
 replace, atomic-and-untouched refusals, naive datetimes, bad counts, check
 exits incl. exactly-at-max-age, status).
+
+## Morning gate (added 2026-12-22, TRK-0901)
+
+`src/morning_gate.py` is the draft-side companion: the checker judges a
+snapshot, the gate judges the *words about to ship* against that snapshot.
+
+- A clear claim ("day is clear", "nothing scheduled", "no events",
+  "free day", "all clear", "no appointments/meetings", "nothing on the
+  calendar", ... — the finite pattern list lives in the source) is
+  ALLOWED only under COVERED coverage with `total_events == 0`.
+- A numeric claim ("3 events") is ALLOWED only under COVERED coverage
+  with the number equal to `total_events`; under GAPS a count is a
+  partial-scan count and carries no claim.
+- A draft with no calendar claims is ALLOWED regardless of coverage —
+  the gate judges claims, not drafts; the coverage verdict is reported.
+- Verdicts: ALLOWED 0 / BLOCKED 1 / INCOMPLETE 2. An INCOMPLETE coverage
+  snapshot, an unreadable or empty draft, or a bad CLI value is
+  INCOMPLETE and dominates — no verdict, never a pass.
+
+```bash
+python3 src/morning_gate.py --snapshot snap.json --draft morning-note.txt [--json] [--now ISO] [--max-age-minutes N]
+sh examples/run_examples.sh   # covered+clear ALLOWED 0, gaps+clear BLOCKED 1, gaps+no-claim ALLOWED 0
+```
+
+Morning-note wiring: compose the draft, run the gate on the recorder
+snapshot, and only ship when the gate returns ALLOWED. BLOCKED means
+scan what is missing (or reword the claim to what coverage supports);
+INCOMPLETE means no calendar claim ships from this run.
