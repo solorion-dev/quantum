@@ -134,3 +134,25 @@ evidence, and it can be re-audited later.
 ```bash
 python3 -m unittest discover -s tests -v
 ```
+
+## Snapshot producer (added 2026-12-23)
+
+`src/cron_snapshot_producer.py` assembles the snapshot above from a raw
+scheduler export instead of by hand (the Dec 20 field run parsed intervals
+manually; the Dec 21 v2 run hand-added schedule objects). It normalises
+flat last-run fields, interval aliases, 5-field cron expressions, the
+`@daily/@hourly/@weekly/@monthly` aliases, and `every 15m/6h/2d` strings
+into auditor records — deriving a v2 `schedule` object (weekdays /
+monthly / daily / interval) wherever the expression determines one
+exactly. Anything it cannot derive exactly (month restrictions, both
+day-of-month and day-of-week set, steps that do not divide their period,
+an explicit interval contradicting the expression) is INCOMPLETE, exit 2,
+and nothing is written. The snapshot is written atomically only on full
+success. `--check` runs the auditor in-process and mirrors its exit code.
+
+```sh
+python3 src/cron_snapshot_producer.py examples/raw-export.json \
+  --out snapshot.json --check --now 2026-12-20T12:00:00+00:00
+# PRODUCED: 2 jobs -> snapshot.json ; AUDIT HEALTHY (the Mon-Fri job's
+# Friday run is not stale on Sunday -- the Dec 21 shape, end to end)
+```
