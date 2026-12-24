@@ -26,6 +26,15 @@ Discipline (same as the rest of the family):
   * --check runs the auditor in-process over the produced snapshot and
     mirrors its exit code (0 HEALTHY / 1 FINDINGS / 2 INCOMPLETE)
 
+Muse DB mode (--from-muse-db): consumes an operator-produced JSON export
+of the Muse scheduler DB's scheduler.jobs table (produced via the muse.db
+read path; this tool itself makes NO database connection, stdlib only).
+Columns used: job_id, schedule_kind, schedule_expr, enabled, created_at,
+last_run_at_utc (epoch SECONDS despite the name; >=1e12 treated as ms),
+last_status. Mapping is exact -- anything unmappable is INCOMPLETE.
+runonce rows are excluded from the snapshot and counted as
+skipped_runonce (one-shots belong to first-live-run-check).
+
 Raw input: a JSON list, or an object with a jobs / items / records list.
 Per record, recognised fields (first present wins):
   id:           id | job_id
@@ -293,17 +302,166 @@ def produce(path):
     return {"jobs": jobs}
 
 
+# --- Muse DB mode -------------------------------------------------------
+WEEK_ORDER = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+MUSE_DAY = {"mon": "mon", "tue": "tue", "wed": "wed", "thu": "thu",
+            "fri": "fri", "sat": "sat", "sun": "sun"}
+MUSE_KINDS = {"daily", "weekly", "monthly", "interval", "runonce"}
+
+
+def _validate_hms(h, m, s, job_id, expr):
+    if not (0 <= h <= 23 and 0 <= m <= 59 and 0 <= s <= 59):
+        raise Incomplete(f"{job_id}: invalid time in schedule_expr: {expr!r}")
+
+
+def _epoch_to_iso(value, job_id):
+    from datetime import datetime, timezone
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise Incomplete(f"{job_id}: last_run_at_utc is not numeric: {value!r}")
+    if value >= 1e12:
+        seconds = value / 1000.0
+    elif 1e9 <= value < 1e12:
+        seconds = float(value)
+    else:
+        raise Incomplete(f"{job_id}: last_run_at_utc out of plausible epoch range: {value!r}")
+    try:
+        return datetime.fromtimestamp(seconds, tz=timezone.utc).isoformat()
+    except (OverflowError, OSError, ValueError) as exc:
+        raise Incomplete(f"{job_id}: last_run_at_utc cannot be converted: {exc}")
+
+
+def derive_from_muse_expr(kind, expr, job_id):
+    """Return (interval_seconds, schedule) or raise Incomplete. kind != runonce."""
+    rest = expr.split("@", 1)[1] if "@" in expr else ""
+    if kind == "daily":
+        m = re.fullmatch(r"(\d{2}):(\d{2}):(\d{2})", rest)
+        if not m:
+            raise Incomplete(f"{job_id}: malformed daily schedule_expr: {expr!r}")
+        _validate_hms(int(m.group(1)), int(m.group(2)), int(m.group(3)), job_id, expr)
+        return 86400, {"kind": "daily"}
+    if kind == "weekly":
+        m = re.fullmatch(r"([A-Za-z,]+)-(\d{2}):(\d{2}):(\d{2})", rest)
+        if not m:
+            raise Incomplete(f"{job_id}: malformed weekly schedule_expr: {expr!r}")
+        _validate_hms(int(m.group(2)), int(m.group(3)), int(m.group(4)), job_id, expr)
+        days = []
+        for tok in m.group(1).split(","):
+            low = tok.lower()
+            if len(tok) != 3 or low not in MUSE_DAY:
+                raise Incomplete(f"{job_id}: unknown day token in schedule_expr: {tok!r}")
+            if low not in days:
+                days.append(low)
+        # Dedupe preserving week order (Mon..Sun).
+        days = [d for d in WEEK_ORDER if d in days]
+        if len(days) == 7:
+            return 86400, {"kind": "daily"}
+        return 86400, {"kind": "weekdays", "days": days}
+    if kind == "monthly":
+        m = re.fullmatch(r"(\d+)-(\d{2}):(\d{2}):(\d{2})", rest)
+        if not m:
+            raise Incomplete(f"{job_id}: malformed monthly schedule_expr: {expr!r}")
+        dom = int(m.group(1))
+        if not (1 <= dom <= 31):
+            raise Incomplete(f"{job_id}: monthly day out of range 1..31: {expr!r}")
+        _validate_hms(int(m.group(2)), int(m.group(3)), int(m.group(4)), job_id, expr)
+        return 2592000, {"kind": "monthly", "day_of_month": dom}
+    if kind == "interval":
+        m = re.fullmatch(r"(\d+)([smhd])", rest)
+        if not m:
+            raise Incomplete(f"{job_id}: malformed interval schedule_expr: {expr!r}")
+        n = int(m.group(1))
+        if n <= 0:
+            raise Incomplete(f"{job_id}: interval must be positive: {expr!r}")
+        return n * UNIT_SECONDS[m.group(2)], {"kind": "interval"}
+    raise Incomplete(f"{job_id}: unknown schedule_kind: {kind!r}")
+
+
+def normalize_muse_db_record(rec, idx):
+    """Return snapshot job dict, or None for a skipped runonce row."""
+    where = f"records[{idx}]"
+    if not isinstance(rec, dict):
+        raise Incomplete(f"{where}: record is not an object")
+    job_id = rec.get("job_id")
+    if not isinstance(job_id, str) or not job_id.strip():
+        raise Incomplete(f"{where}: missing or empty job_id")
+    job_id = job_id.strip()
+    kind = rec.get("schedule_kind")
+    if not isinstance(kind, str) or kind not in MUSE_KINDS:
+        raise Incomplete(f"{job_id}: unknown schedule_kind: {kind!r}")
+    expr = rec.get("schedule_expr")
+    if not isinstance(expr, str) or "@" not in expr:
+        raise Incomplete(f"{job_id}: malformed schedule_expr: {expr!r}")
+    prefix = expr.split("@", 1)[0]
+    if prefix != kind:
+        raise Incomplete(f"{job_id}: schedule_kind {kind!r} does not match schedule_expr prefix {prefix!r}")
+    if kind == "runonce":
+        return None
+    if "enabled" not in rec or not isinstance(rec.get("enabled"), bool):
+        raise Incomplete(f"{job_id}: 'enabled' is not a boolean")
+    created = rec.get("created_at")
+    if cra.parse_ts(created) is None:
+        raise Incomplete(f"{job_id}: created_at is unparseable or timezone-naive")
+    interval, schedule = derive_from_muse_expr(kind, expr, job_id)
+    out = {"id": job_id, "enabled": rec["enabled"], "created_at": created,
+           "interval_seconds": interval, "schedule": schedule}
+    # Validate schedule via auditor
+    info, err = cra.validate_schedule({"schedule": schedule})
+    if err is not None:
+        raise Incomplete(f"{job_id}: malformed derived schedule: {err}")
+    last_at = rec.get("last_run_at_utc")
+    last_status = rec.get("last_status")
+    if last_at is None and last_status is None:
+        out["last_run"] = None
+    elif last_at is None or last_status is None:
+        raise Incomplete(f"{job_id}: only one of last_run_at_utc/last_status is present")
+    else:
+        if not isinstance(last_status, str):
+            raise Incomplete(f"{job_id}: last_status is not a string")
+        out["last_run"] = {"started_at": _epoch_to_iso(last_at, job_id), "status": last_status}
+    return out
+
+
+def produce_from_muse_db(path):
+    records = load_raw(path)
+    jobs, seen = [], set()
+    skipped = 0
+    for i, rec in enumerate(records):
+        # duplicate check needs job_id even for runonce rows
+        jid = rec.get("job_id") if isinstance(rec, dict) else None
+        if isinstance(jid, str) and jid.strip():
+            key = jid.strip()
+            if key in seen:
+                raise Incomplete(f"duplicate job id in muse-db export: {key}")
+            seen.add(key)
+        job = normalize_muse_db_record(rec, i)
+        if job is None:
+            skipped += 1
+            continue
+        jobs.append(job)
+    if not jobs:
+        raise Incomplete("muse-db export contains zero recurring jobs (all runonce or empty)")
+    return {"jobs": jobs}, skipped
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="Produce a cron-run-audit snapshot from a raw scheduler export.")
-    p.add_argument("raw", help="Path to the raw scheduler export JSON.")
+    p.add_argument("raw", nargs="?", default=None, help="Path to the raw scheduler export JSON.")
+    p.add_argument("--from-muse-db", dest="from_muse_db", default=None, metavar="PATH",
+                   help="Path to a Muse scheduler DB (scheduler.jobs) JSON export; alternative to the raw positional.")
     p.add_argument("--out", required=True, help="Snapshot path to write (atomic, only on full success).")
     p.add_argument("--check", action="store_true", help="Run the auditor in-process and mirror its exit code.")
     p.add_argument("--now", default=None, help="ISO-8601 'now' for --check (default: current UTC).")
     p.add_argument("--json", action="store_true", help="Emit the producer summary as JSON.")
     args = p.parse_args(argv)
+    if (args.raw is None) == (args.from_muse_db is None):
+        p.error("exactly one input source is required: the raw positional or --from-muse-db")
 
+    skipped_runonce = None
     try:
-        snapshot = produce(args.raw)
+        if args.from_muse_db is not None:
+            snapshot, skipped_runonce = produce_from_muse_db(args.from_muse_db)
+        else:
+            snapshot = produce(args.raw)
     except Incomplete as exc:
         summary = {"verdict": "INCOMPLETE", "reason": str(exc), "written": None}
         if args.json:
@@ -328,6 +486,8 @@ def main(argv=None):
         return 2
 
     summary = {"verdict": "PRODUCED", "jobs": len(snapshot["jobs"]), "written": str(out_path)}
+    if skipped_runonce is not None:
+        summary["skipped_runonce"] = skipped_runonce
     exit_code = 0
     if args.check:
         from datetime import datetime, timezone
@@ -341,7 +501,10 @@ def main(argv=None):
     if args.json:
         print(json.dumps(summary, indent=2))
     else:
-        print(f"PRODUCED: {summary['jobs']} jobs -> {out_path}")
+        if skipped_runonce is not None:
+            print(f"PRODUCED: {summary['jobs']} jobs -> {out_path} (skipped_runonce: {skipped_runonce})")
+        else:
+            print(f"PRODUCED: {summary['jobs']} jobs -> {out_path}")
         if args.check:
             print(f"AUDIT {summary['audit']['verdict']}: {len(summary['audit']['findings'])} findings, "
                   f"{len(summary['audit']['incomplete'])} incomplete")
