@@ -111,13 +111,19 @@ checks nothing.
 
 - `src/calendar_coverage_check.py` — the checker
 - `src/calendar_snapshot_recorder.py` — the recorder (below)
+- `src/morning_gate.py` — the morning gate (below)
 - `tests/test_calendar_coverage_check.py` — unittest suite driving the
   real CLI in subprocesses (boundaries exactly at max age, future fetch,
   both truncated ends, duplicates, extras, naive datetimes,
   incomplete-dominates, JSON shape, human scope lines)
 - `tests/test_calendar_snapshot_recorder.py` — the recorder suite
   (described below)
+- `tests/test_morning_gate.py` — the morning-gate suite
+  (described below)
 - `examples/covered.json`, `examples/gaps.json` — generic calendars only
+- `examples/draft-clear.txt`, `examples/draft-no-claim.txt`,
+  `examples/run_examples.sh` — the morning-gate example drafts and
+  their runner (described below)
 
 ## The recorder — snapshot from the scan loop (2026-12-16, TRK-0887)
 
