@@ -129,6 +129,70 @@ most recent run's start + status. Save it as JSON and audit the file. The
 tool deliberately does not call the scheduler itself — the snapshot is the
 evidence, and it can be re-audited later.
 
+## Producing a snapshot from a Muse scheduler DB export (`--from-muse-db`)
+
+The producer's Muse DB mode consumes an operator-produced JSON export of
+the Muse scheduler DB's `scheduler.jobs` table — the operator produces it
+via the muse.db read path. The tool itself is stdlib-only and makes **no
+database connection**; the export is the evidence, like every other input
+to this family.
+
+```bash
+python3 src/cron_snapshot_producer.py --from-muse-db muse-db-export.json --out snapshot.json [--check] [--now ISO] [--json]
+```
+
+`--from-muse-db` is mutually exclusive with the generic raw positional
+argument: supplying both or neither is a usage error (exit 2, no verdict
+line). Generic mode behaviour and output are unchanged; the
+`skipped_runonce` summary field appears only in this mode (human and JSON).
+
+Export shape: a JSON list of job rows, or an object with a
+`jobs`/`items`/`records` list. Each row uses the DB's native columns:
+
+| column | notes |
+|---|---|
+| `job_id` | text, unique, non-empty |
+| `schedule_kind` | `daily` \| `weekly` \| `monthly` \| `interval` \| `runonce` |
+| `schedule_expr` | see mapping table; prefix before `@` must equal `schedule_kind` |
+| `enabled` | must be a JSON boolean |
+| `created_at` | timezone-aware ISO-8601 (parsed by the auditor's `parse_ts`) |
+| `last_run_at_utc` | epoch value (see wart below), or `null` |
+| `last_status` | text or `null`; passed through unchanged (auditor validates vocabulary) |
+
+Mapping (exact — anything else is `INCOMPLETE` exit 2, nothing written):
+
+| `schedule_expr` | `interval_seconds` | `schedule` |
+|---|---|---|
+| `daily@HH:MM:SS` | 86400 | `{"kind":"daily"}` |
+| `weekly@<DayList>-HH:MM:SS` | 86400 | `{"kind":"weekdays","days":[...lowercase...]}`; all seven days → `{"kind":"daily"}` |
+| `monthly@<D>-HH:MM:SS` (D 1..31) | 2592000 | `{"kind":"monthly","day_of_month":D}` |
+| `interval@<n><unit>` (unit `s`/`m`/`h`/`d`, n positive) | `n × unit_seconds` | `{"kind":"interval"}` |
+| `runonce@...` | — | row excluded, counted in `skipped_runonce` |
+
+`DayList` is comma-separated 3-letter English day abbreviations
+(`Mon`..`Sun`); duplicate days are deduped preserving week order
+(Mon..Sun). Times are validated (`HH` 0–23, `MM`/`SS` 0–59).
+
+**The epoch-seconds wart:** despite its name, `last_run_at_utc` holds epoch
+**seconds** (observed ≈1.79e9 for Dec 2026), not milliseconds and not an
+ISO timestamp. Conversion rule: value ≥ 1e12 → treated as milliseconds;
+1e9 ≤ value < 1e12 → seconds; anything smaller, zero, negative, or
+non-numeric → `INCOMPLETE`. The converted value is emitted as a
+timezone-aware UTC ISO timestamp.
+
+**Last run:** both `last_run_at_utc` and `last_status` null → `last_run:
+null`. Exactly one present → `INCOMPLETE` (mirrors the generic producer's
+half-a-last-run rule).
+
+**Runonce exclusion rationale:** the auditor judges recurring jobs'
+staleness and never-ran deadlines; a one-shot has no period to judge
+against, so it is excluded from the snapshot and counted in
+`skipped_runonce`. One-shots belong to first-live-run-check. If *all* rows
+are runonce (zero recurring jobs) the export is `INCOMPLETE`.
+
+See `examples/muse-db-export.json` (generic job ids only) exercising
+daily + weekly Mon–Fri + interval + one runonce.
+
 ## Tests
 
 ```bash
