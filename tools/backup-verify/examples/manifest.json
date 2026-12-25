@@ -1,0 +1,1 @@
+{"artifacts":[{"kind":"tar","min_entries":1000,"min_size":1000000,"path":"cooper.tar.gz"},{"kind":"tar","min_entries":1,"min_size":1,"path":"config.tar.gz"},{"kind":"json","path":"state.json"}],"run_log":"backup.log"}
