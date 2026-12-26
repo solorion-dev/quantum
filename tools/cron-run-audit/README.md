@@ -220,3 +220,51 @@ python3 src/cron_snapshot_producer.py examples/raw-export.json \
 # PRODUCED: 2 jobs -> snapshot.json ; AUDIT HEALTHY (the Mon-Fri job's
 # Friday run is not stale on Sunday -- the Dec 21 shape, end to end)
 ```
+
+## Fleet digest (added 2026-12-26)
+
+`src/fleet_digest.py` is the one-command companion that turns a fleet
+audit into a morning-note-ready Markdown digest. Previous field runs
+hand-assembled producer → auditor and eyeballed the auditor's JSON; the
+digest runs the whole chain in-process and renders the verdict the way a
+morning note carries it.
+
+```bash
+# From an auditor-shaped snapshot:
+python3 src/fleet_digest.py examples/findings.json --now 2026-12-20T12:00:00Z
+# (exit 1) -- see examples/fleet-digest.md for the exact expected output
+
+# Straight from a Muse scheduler DB export (producer conversion is
+# reused in-process, never reimplemented; runonce rows are excluded and
+# counted in the summary):
+python3 src/fleet_digest.py --from-muse-db examples/muse-db-export.json \
+  --now 2026-12-20T12:00:00Z
+
+# Machine form to stdout, Markdown to a file:
+python3 src/fleet_digest.py snapshot.json --json --out digest.md
+```
+
+Exactly one input is required — the snapshot positional or
+`--from-muse-db`; both or neither is a usage error (exit 2, no digest).
+`--now`, `--stale-factor` and `--grace-seconds` pass through to the
+auditor unchanged.
+
+Digest shape: a header line (verdict + timestamp), summary counts
+(enabled judged, disabled, runonce skipped when applicable, findings
+total), then a section per non-empty group — **Failed / cancelled last
+run** (job id, last status, last run time, age), **Stale** (job id, age,
+limit basis including `schedule_kind` when present, oldest first), and
+**Never ran** (job id, created, deadline). A job that earned both
+`FAILED_LAST` and `STALE` appears in both sections, mirroring auditor
+semantics. A clean fleet renders the summary plus `No findings.` Fields
+the auditor/producer does not supply are omitted, never guessed; ages,
+limits and deadlines are derived only from the input's own fields plus
+the pass-through auditor parameters.
+
+Exits follow the family discipline: `0` HEALTHY and `1` FINDINGS (digest
+produced either way), `2` INCOMPLETE — **no digest is produced and no
+`--out` file is written** when the input is missing, unparseable or
+empty, or when producer/auditor incompleteness dominates. `--out` writes
+the Markdown atomically (temp file + rename); `--json` emits the machine
+form (verdict, counts, findings grouped) to stdout, and combined with
+`--out` the Markdown still goes to the file.
