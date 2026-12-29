@@ -197,6 +197,34 @@ export function normalizeStorage(raw: unknown): HubStorageMount[] {
 }
 
 export function normalizeBackups(raw: unknown): HubBackupEntry[] {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const obj = raw as Record<string, unknown>;
+    if ('last' in obj || 'backupCount' in obj) {
+      const last = obj.last && typeof obj.last === 'object' ? (obj.last as Record<string, unknown>) : null;
+      const lastExitOk = typeof obj.lastExitOk === 'boolean' ? obj.lastExitOk : null;
+      const backupCount = num(obj.backupCount);
+      const retainDays = num(obj.retainDays);
+      const sizeKB = last ? num(last.sizeKB) : null;
+      const parts: string[] = [];
+      if (sizeKB !== null) {
+        parts.push(sizeKB >= 1024 ? `${(sizeKB / 1024).toFixed(1)} MB` : `${Math.round(sizeKB)} KB`);
+      }
+      if (backupCount !== null) {
+        parts.push(`${backupCount} snapshot${backupCount === 1 ? '' : 's'}${retainDays !== null ? ` (${retainDays}d retain)` : ''}`);
+      }
+      const ok = lastExitOk !== null ? lastExitOk : Boolean(last);
+      const status = lastExitOk === true ? 'ok' : lastExitOk === false ? 'failed' : last ? 'ok' : 'none';
+      return [
+        {
+          name: typeof last?.name === 'string' ? last.name : 'tritium-backup',
+          ok,
+          status,
+          lastRun: typeof last?.at === 'string' ? last.at : null,
+          detail: parts.length > 0 ? parts.join(' · ') : null,
+        },
+      ];
+    }
+  }
   const arr = Array.isArray(raw)
     ? raw
     : raw && typeof raw === 'object' && Array.isArray((raw as { backups?: unknown[] }).backups)
@@ -224,11 +252,28 @@ export function normalizeAlerts(raw: unknown): HubAlert[] {
       : [];
   return arr.map((a) => {
     const ar = (a || {}) as Record<string, unknown>;
+    const kind = typeof ar.kind === 'string' ? ar.kind : null;
+    const level =
+      typeof ar.level === 'string'
+        ? ar.level
+        : kind === 'down'
+          ? 'error'
+          : kind === 'up'
+            ? 'ok'
+            : kind ?? 'info';
+    const message =
+      typeof ar.message === 'string'
+        ? ar.message
+        : typeof ar.text === 'string'
+          ? ar.text
+          : typeof ar.title === 'string'
+            ? ar.title
+            : JSON.stringify(ar).slice(0, 120);
     return {
       id: typeof ar.id === 'string' ? ar.id : undefined,
       service: typeof ar.service === 'string' ? ar.service : undefined,
-      level: typeof ar.level === 'string' ? ar.level : 'info',
-      message: typeof ar.message === 'string' ? ar.message : typeof ar.title === 'string' ? ar.title : JSON.stringify(ar).slice(0, 120),
+      level,
+      message,
       ts: typeof ar.ts === 'string' ? ar.ts : typeof ar.at === 'string' ? ar.at : null,
     };
   });

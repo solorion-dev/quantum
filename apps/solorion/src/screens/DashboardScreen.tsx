@@ -179,7 +179,10 @@ export function DashboardScreen({ hubUrl, data, loading, onRefresh }: Props) {
           {data && data.backups.length > 0 ? (
             data.backups.slice(0, 8).map((b) => (
               <div className="list-row" key={b.name}>
-                <span>{b.name}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div>{b.name}</div>
+                  {b.detail && <div style={{ fontSize: 12, color: 'var(--muted)' }}>{b.detail}</div>}
+                </div>
                 <span className={`badge ${b.ok ? 'ok' : 'warn'}`}>
                   {b.ok ? <CheckCircle2 size={11} /> : <AlertTriangle size={11} />}
                   {b.status || (b.ok ? 'OK' : 'Check')}
@@ -205,7 +208,7 @@ export function DashboardScreen({ hubUrl, data, loading, onRefresh }: Props) {
                   <div style={{ fontWeight: 500 }}>{a.service || a.level || 'Alert'}</div>
                   <div style={{ fontSize: 12, color: 'var(--muted)' }}>{a.message}</div>
                 </div>
-                <span className={`badge ${a.level === 'critical' || a.level === 'error' ? 'err' : 'warn'}`}>
+                <span className={`badge ${a.level === 'critical' || a.level === 'error' ? 'err' : a.level === 'ok' ? 'ok' : 'warn'}`}>
                   {a.level || 'warn'}
                 </span>
               </div>
