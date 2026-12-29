@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Solorion</string>
+    <string name="title_activity_main">Solorion</string>
+    <string name="package_name">dev.solorion.app</string>
+    <string name="custom_url_scheme">dev.solorion.app</string>
+</resources>

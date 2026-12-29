@@ -2,6 +2,8 @@
   "name": "@solorion/app",
   "private": true,
   "version": "0.1.0",
+  "author": "Solorion",
+  "main": "electron/main.cjs",
   "type": "module",
   "description": "Official Solorion App for Windows (Electron) and Android (Capacitor) — Tritium health, services, mail, tasks, announcements, and settings.",
   "scripts": {
@@ -18,16 +20,21 @@
     "cap:sync": "cap sync"
   },
   "dependencies": {
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/core": "^8.7.2",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.2.0",
     "@types/react": "^19.0.8",
     "@types/react-dom": "^19.0.3",
     "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "jsdom": "^26.0.0",
     "playwright-core": "^1.50.1",
     "typescript": "~5.7.3",
