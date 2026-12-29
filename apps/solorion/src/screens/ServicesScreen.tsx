@@ -5,11 +5,12 @@ import type { NetworkMode } from '../api/config';
 
 interface Props {
   hubUrl: string;
+  mcpKey?: string;
   networkMode: NetworkMode;
   services: HubService[];
 }
 
-export function ServicesScreen({ hubUrl, networkMode, services }: Props) {
+export function ServicesScreen({ hubUrl, mcpKey, networkMode, services }: Props) {
   const [query, setQuery] = useState('');
   const [cat, setCat] = useState('All');
   const [logModal, setLogModal] = useState<{ name: string; id: string; text: string; loading: boolean; error: string | null } | null>(null);
@@ -36,7 +37,7 @@ export function ServicesScreen({ hubUrl, networkMode, services }: Props) {
   async function openLogs(s: HubService) {
     setLogModal({ name: s.name, id: s.id, text: '', loading: true, error: null });
     try {
-      const text = await fetchServiceLogs(hubUrl, s.id, 40);
+      const text = await fetchServiceLogs(hubUrl, s.id, 40, mcpKey);
       setLogModal({ name: s.name, id: s.id, text: text || '(empty)', loading: false, error: null });
     } catch (err) {
       setLogModal({

@@ -276,8 +276,12 @@ export function normalizeServices(catalogRaw: unknown, statusRaw: unknown): HubS
     .filter((x): x is HubService => x !== null);
 }
 
-export async function fetchSession(baseUrl: string): Promise<HubSession> {
-  return fetchJson<HubSession>(`${baseUrl}/api/session`);
+function authHeaders(mcpKey?: string): HeadersInit {
+  return mcpKey?.trim() ? { Authorization: `Bearer ${mcpKey.trim()}` } : {};
+}
+
+export async function fetchSession(baseUrl: string, mcpKey?: string): Promise<HubSession> {
+  return fetchJson<HubSession>(`${baseUrl}/api/session`, { headers: authHeaders(mcpKey) });
 }
 
 export async function loginHub(baseUrl: string, passphrase: string): Promise<HubSession> {
@@ -288,24 +292,26 @@ export async function loginHub(baseUrl: string, passphrase: string): Promise<Hub
   });
 }
 
-export async function fetchAnnouncement(baseUrl: string): Promise<Announcement> {
-  return fetchJson<Announcement>(`${baseUrl}/api/announcement`);
+export async function fetchAnnouncement(baseUrl: string, mcpKey?: string): Promise<Announcement> {
+  return fetchJson<Announcement>(`${baseUrl}/api/announcement`, { headers: authHeaders(mcpKey) });
 }
 
 export async function saveAnnouncement(
   baseUrl: string,
   payload: Pick<Announcement, 'title' | 'message' | 'level' | 'enabled'>,
+  mcpKey?: string,
 ): Promise<Announcement> {
   return fetchJson<Announcement>(`${baseUrl}/api/announcement`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders(mcpKey) },
     body: JSON.stringify(payload),
   });
 }
 
-export async function fetchServiceLogs(baseUrl: string, serviceId: string, lines = 40): Promise<string> {
+export async function fetchServiceLogs(baseUrl: string, serviceId: string, lines = 40, mcpKey?: string): Promise<string> {
   const data = await fetchJson<{ lines?: string[]; log?: string; text?: string }>(
     `${baseUrl}/api/logs?id=${encodeURIComponent(serviceId)}&lines=${lines}`,
+    { headers: authHeaders(mcpKey) },
   );
   if (typeof data.log === 'string') return data.log;
   if (typeof data.text === 'string') return data.text;
@@ -313,15 +319,16 @@ export async function fetchServiceLogs(baseUrl: string, serviceId: string, lines
   return JSON.stringify(data, null, 2);
 }
 
-export async function fetchDashboard(baseUrl: string): Promise<DashboardSnapshot> {
+export async function fetchDashboard(baseUrl: string, mcpKey?: string): Promise<DashboardSnapshot> {
+  const headers = authHeaders(mcpKey);
   const results = await Promise.allSettled([
-    fetchJson<unknown>(`${baseUrl}/api/vitals`),
-    fetchJson<unknown>(`${baseUrl}/api/storage`),
-    fetchJson<unknown>(`${baseUrl}/api/backups`),
-    fetchJson<unknown>(`${baseUrl}/api/alerts`),
-    fetchJson<unknown>(`${baseUrl}/api/services`),
-    fetchJson<unknown>(`${baseUrl}/api/status`),
-    fetchJson<Announcement>(`${baseUrl}/api/announcement`),
+    fetchJson<unknown>(`${baseUrl}/api/vitals`, { headers }),
+    fetchJson<unknown>(`${baseUrl}/api/storage`, { headers }),
+    fetchJson<unknown>(`${baseUrl}/api/backups`, { headers }),
+    fetchJson<unknown>(`${baseUrl}/api/alerts`, { headers }),
+    fetchJson<unknown>(`${baseUrl}/api/services`, { headers }),
+    fetchJson<unknown>(`${baseUrl}/api/status`, { headers }),
+    fetchJson<Announcement>(`${baseUrl}/api/announcement`, { headers }),
   ]);
 
   const any401 = results.some(

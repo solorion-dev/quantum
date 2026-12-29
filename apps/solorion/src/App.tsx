@@ -50,12 +50,12 @@ export default function App() {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const snap = await fetchDashboard(hubUrl);
+      const snap = await fetchDashboard(hubUrl, settings.mcpKey);
       setDashboard(snap);
     } finally {
       setLoading(false);
     }
-  }, [hubUrl]);
+  }, [hubUrl, settings.mcpKey]);
 
   useEffect(() => {
     void refresh();
@@ -131,6 +131,7 @@ export default function App() {
         {tab === 'services' && (
           <ServicesScreen
             hubUrl={hubUrl}
+            mcpKey={settings.mcpKey}
             networkMode={settings.networkMode}
             services={dashboard?.services || []}
           />
@@ -147,6 +148,7 @@ export default function App() {
         {tab === 'updates' && (
           <UpdatesScreen
             hubUrl={hubUrl}
+            mcpKey={settings.mcpKey}
             current={dashboard?.announcement || null}
             onSaved={onAnnouncementSaved}
           />

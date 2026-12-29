@@ -4,11 +4,12 @@ import { saveAnnouncement, type Announcement, type AnnouncementLevel } from '../
 
 interface Props {
   hubUrl: string;
+  mcpKey?: string;
   current: Announcement | null;
   onSaved: (next: Announcement) => void;
 }
 
-export function UpdatesScreen({ hubUrl, current, onSaved }: Props) {
+export function UpdatesScreen({ hubUrl, mcpKey, current, onSaved }: Props) {
   const [title, setTitle] = useState(current?.title || '');
   const [message, setMessage] = useState(current?.message || '');
   const [level, setLevel] = useState<AnnouncementLevel>(current?.level || 'info');
@@ -30,7 +31,7 @@ export function UpdatesScreen({ hubUrl, current, onSaved }: Props) {
     setError(null);
     setOkMsg(null);
     try {
-      const next = await saveAnnouncement(hubUrl, { title, message, level, enabled });
+      const next = await saveAnnouncement(hubUrl, { title, message, level, enabled }, mcpKey);
       onSaved(next);
       setOkMsg('Announcement saved live to Hub API.');
     } catch (err) {
