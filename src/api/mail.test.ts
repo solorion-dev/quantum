@@ -1,6 +1,6 @@
 /**
  * Mail client tests: the not-configured stub, the MCP-backed client
- * against a mocked fetch (handshake + dsect_mail_* tool calls), send
+ * against a mocked fetch (handshake + quantum_mail_* tool calls), send
  * validation, tool-error mapping, and the display helpers. No network,
  * no secrets.
  */
@@ -216,7 +216,7 @@ describe('McpMailClient.connect', () => {
 describe('McpMailClient.listMessages', () => {
   it('parses rows, keeps the cursor, and sends the right args', async () => {
     const { client, seen } = await connectedClient({
-      dsect_mail_list: () => toolResult(LIST_PAYLOAD),
+      quantum_mail_list: () => toolResult(LIST_PAYLOAD),
     });
     const page = await client.listMessages('INBOX', {
       unreadOnly: true,
@@ -243,7 +243,7 @@ describe('McpMailClient.listMessages', () => {
 
   it('omits unread_only / before_uid when not asked', async () => {
     const { client, seen } = await connectedClient({
-      dsect_mail_list: () =>
+      quantum_mail_list: () =>
         toolResult({ ...LIST_PAYLOAD, next_before_uid: undefined }),
     });
     const page = await client.listMessages('Sent');
@@ -256,7 +256,7 @@ describe('McpMailClient.listMessages', () => {
 
   it('maps a tool error payload to a server MailError', async () => {
     const { client } = await connectedClient({
-      dsect_mail_list: () =>
+      quantum_mail_list: () =>
         toolResult({
           ok: false,
           error: 'daily_limit',
@@ -279,7 +279,7 @@ describe('McpMailClient.listMessages', () => {
 
   it('maps no_mailbox to a config error with guidance', async () => {
     const { client } = await connectedClient({
-      dsect_mail_list: () =>
+      quantum_mail_list: () =>
         toolResult({ ok: false, error: 'no_mailbox', status: 403 }),
     });
     await expect(client.listMessages('INBOX')).rejects.toMatchObject({
@@ -290,7 +290,7 @@ describe('McpMailClient.listMessages', () => {
 
   it('treats non-JSON tool output as a server error, not a parse crash', async () => {
     const { impl } = mailMockFetch({
-      dsect_mail_list: () =>
+      quantum_mail_list: () =>
         jsonResponse({
           jsonrpc: '2.0',
           id: 9,
@@ -313,7 +313,7 @@ describe('McpMailClient.listMessages', () => {
 describe('McpMailClient.readMessage', () => {
   it('parses the full message including attachments', async () => {
     const { client, seen } = await connectedClient({
-      dsect_mail_read: () => toolResult(READ_PAYLOAD),
+      quantum_mail_read: () => toolResult(READ_PAYLOAD),
     });
     const msg = await client.readMessage('INBOX', 901, true);
     expect(msg.uid).toBe(901);
@@ -335,7 +335,7 @@ describe('McpMailClient.readMessage', () => {
 
   it('rejects a bad uid without a network call', async () => {
     const { client, seen } = await connectedClient({
-      dsect_mail_read: () => toolResult(READ_PAYLOAD),
+      quantum_mail_read: () => toolResult(READ_PAYLOAD),
     });
     await expect(client.readMessage('INBOX', 0)).rejects.toMatchObject({
       code: 'validation',
@@ -347,7 +347,7 @@ describe('McpMailClient.readMessage', () => {
 describe('McpMailClient.markMessage', () => {
   it('sends folder, uid and seen', async () => {
     const { client, seen } = await connectedClient({
-      dsect_mail_mark: () => toolResult({ ok: true }),
+      quantum_mail_mark: () => toolResult({ ok: true }),
     });
     await client.markMessage('INBOX', 901, false);
     const args = toolArgs(seen[0] as SeenRequest);
@@ -370,7 +370,7 @@ describe('McpMailClient.sendMessage', () => {
 
   it('sends validated args and returns the result', async () => {
     const { client, seen } = await connectedClient({
-      dsect_mail_send: () => toolResult(SEND_PAYLOAD),
+      quantum_mail_send: () => toolResult(SEND_PAYLOAD),
     });
     const res = await client.sendMessage({
       to: [' ada@example.com '],
@@ -391,7 +391,7 @@ describe('McpMailClient.sendMessage', () => {
 
   it('maps the secret-scanner refusal to a validation error', async () => {
     const { client } = await connectedClient({
-      dsect_mail_send: () =>
+      quantum_mail_send: () =>
         toolResult({
           ok: false,
           error: 'secret_refused',
@@ -408,7 +408,7 @@ describe('McpMailClient.sendMessage', () => {
 describe('McpMailClient.ownMailbox', () => {
   it('prefers the own field, falls back to the first mailbox', async () => {
     const { client } = await connectedClient({
-      dsect_mail_mailboxes: () =>
+      quantum_mail_mailboxes: () =>
         toolResult({ ok: true, admin: false, mailboxes: ['scout@dsect.net'] }),
     });
     await expect(client.ownMailbox()).resolves.toBe('scout@dsect.net');
@@ -416,7 +416,7 @@ describe('McpMailClient.ownMailbox', () => {
 
   it('throws config when the server returns no mailbox', async () => {
     const { client } = await connectedClient({
-      dsect_mail_mailboxes: () => toolResult({ ok: true, mailboxes: [] }),
+      quantum_mail_mailboxes: () => toolResult({ ok: true, mailboxes: [] }),
     });
     await expect(client.ownMailbox()).rejects.toMatchObject({
       code: 'config',

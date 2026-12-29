@@ -14,7 +14,7 @@
  *    existing files" — no HTTP surface listed.
  *  - Local hub-api checkout (~/workspace/hub-api, server.js routes + lib/):
  *    grep for inbox/herald routes returns nothing. Herald data is reachable
- *    only inside the MCP gateway's dsect_mail_* tools (POST /mcp, Bearer
+ *    only inside the MCP gateway's quantum_mail_* tools (POST /mcp, Bearer
  *    worker key, agent tool-calling protocol over the HERALD_DB sqlite) —
  *    not a REST digest endpoint a mobile screen can build on.
  *

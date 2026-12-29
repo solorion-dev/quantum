@@ -8,15 +8,15 @@
  * MCP gateway — POST {base}/mcp, streamable-HTTP JSON-RPC, Bearer worker key
  * (hub-api lib/mcp-mail.js, documented in hub-api docs/mcp-onboarding.md):
  *
- *   dsect_mail_list      folder listing (uid, flags, from/to/subject/date,
+ *   quantum_mail_list      folder listing (uid, flags, from/to/subject/date,
  *                        HERALD triage summary; no body text)
- *   dsect_mail_read      full message text (plain text only; attachment
+ *   quantum_mail_read      full message text (plain text only; attachment
  *                        CONTENT is never returned, only names/types/sizes)
- *   dsect_mail_mark      mark read / unread
- *   dsect_mail_send      send as the worker's own @dsect.net address
+ *   quantum_mail_mark      mark read / unread
+ *   quantum_mail_send      send as the worker's own @dsect.net address
  *                        (<=10 recipients, 1-line subject <=200 chars,
  *                        body <=20,000 chars, secret-scanned, daily limit)
- *   dsect_mail_mailboxes mailboxes the key may use (the mailbox is scoped
+ *   quantum_mail_mailboxes mailboxes the key may use (the mailbox is scoped
  *                        to the worker key server-side)
  *
  * This module wraps those tools in a small typed `MailClient` interface on
@@ -254,11 +254,11 @@ export interface MailClient {
 /* Wire helpers                                                        */
 /* ------------------------------------------------------------------ */
 
-const TOOL_LIST = 'dsect_mail_list';
-const TOOL_READ = 'dsect_mail_read';
-const TOOL_MARK = 'dsect_mail_mark';
-const TOOL_SEND = 'dsect_mail_send';
-const TOOL_MAILBOXES = 'dsect_mail_mailboxes';
+const TOOL_LIST = 'quantum_mail_list';
+const TOOL_READ = 'quantum_mail_read';
+const TOOL_MARK = 'quantum_mail_mark';
+const TOOL_SEND = 'quantum_mail_send';
+const TOOL_MAILBOXES = 'quantum_mail_mailboxes';
 
 function asRecord(v: unknown): Record<string, unknown> {
   return typeof v === 'object' && v !== null
