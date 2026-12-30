@@ -56,6 +56,12 @@ PATH_RE = re.compile(r"(~/(?:[^\s`'\"\)\]\}<>|]+)|/(?:opt|home|usr/local|mnt|tmp
 REL_REF_RE = re.compile(r"`((?:references|scripts|assets|templates|examples|docs)/[^\s`]+)`")
 # Markdown links: [text](target)
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+# Inline code spans, single- or multi-backtick. A link spelled out inside
+# one (`[text](target)` in a table explaining the syntax) is an example,
+# not a link the reader can follow, so link extraction skips code spans.
+# Path and folder refs are deliberately still read from code spans: that
+# is where skills normally write them.
+CODE_SPAN_RE = re.compile(r"(`+)(.+?)\1")
 # github.com/owner/repo URLs
 GH_URL_RE = re.compile(r"github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?(?:[/)\s`'\"\)\]]|$)")
 # Backticked owner/repo (optionally with #issue)
@@ -97,7 +103,9 @@ def _looks_like_repo(owner: str, name: str) -> bool:
 HOST_SCOPED_MARKER = "<!-- skill-audit: host-scoped -->"
 IGNORE_FILENAME = ".skill-audit-ignore"
 
-PLACEHOLDER_HINTS = ("{{", "<", ">", "*", "$", "://")
+# An ellipsis is a placeholder too: `references/…` names a folder shape,
+# not a file, and `scripts/.../run.sh` elides the middle on purpose.
+PLACEHOLDER_HINTS = ("{{", "<", ">", "*", "$", "://", "…", "...")
 DATE_PLACEHOLDER_RE = re.compile(r"YYYY|XXXX|MM-DD")
 REMOTE_HOME_RE = re.compile(r"^/home/([^/]+)/")
 
@@ -161,7 +169,7 @@ def extract_references(text: str, source_file: str) -> list[Reference]:
             add("path", m.group(1), lineno, host_scoped)
         for m in REL_REF_RE.finditer(line):
             add("relative", m.group(1), lineno, host_scoped)
-        for m in LINK_RE.finditer(line):
+        for m in LINK_RE.finditer(CODE_SPAN_RE.sub("", line)):
             target = m.group(1)
             if target.startswith(("http://", "https://", "mailto:", "#")):
                 gh = GH_URL_RE.search(target)
